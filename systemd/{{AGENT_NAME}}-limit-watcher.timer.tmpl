@@ -1,0 +1,11 @@
+[Unit]
+Description={{AGENT_NAME}} usage-limit modal watcher — check every 30s
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=5s
+Unit={{AGENT_NAME}}-limit-watcher.service
+
+[Install]
+WantedBy=timers.target

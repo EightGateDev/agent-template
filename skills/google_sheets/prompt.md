@@ -55,6 +55,36 @@ gog sheets rename-tab <spreadsheetId> "Old Name" "New Name"
 gog sheets delete-tab <spreadsheetId> "Tab Name" --force
 ```
 
+### Duplicate a tab WITH everything (dropdowns, formatting, formulas)
+`gog` (v0.12) cannot copy a tab: `add-tab` + `update` moves only text — dropdowns (data
+validation), conditional formatting, merges and column widths are lost. Never rebuild a tab by
+hand — use `tabs.py` (the same as "Duplicate" in the Google Sheets menu):
+
+```bash
+python3 skills/google_sheets/tabs.py list <spreadsheetId> [-a EMAIL]          # tab names
+python3 skills/google_sheets/tabs.py duplicate <spreadsheetId> --from "Шаблон" \
+    --names "А1,А2,А3" [-a EMAIL] --dry-run                                   # check first
+python3 skills/google_sheets/tabs.py duplicate <spreadsheetId> --from "Шаблон" --names-file names.txt
+```
+- All copies in one call, placed right after the template in list order; names that already
+  exist are skipped, so a re-run is safe. Without `-a` it tries every connected account.
+- Then fill what differs per tab: `gog sheets update <id> "'А2'!B2" "…"` (quote tab names).
+- A tab you already rebuilt by hand (no dropdowns) — tell the owner and offer to replace it with
+  a true copy; delete the old one only after the owner's «так».
+
+### Reading works, writing gives 403
+```bash
+python3 skills/google_sheets/tabs.py check-write <spreadsheetId> [-a EMAIL]
+```
+A no-op write (the spreadsheet title set to itself — nothing in the sheet changes) by every
+connected account that opens the file, with Google's reason for each refusal:
+- `insufficient authentication scopes` — that account was connected read-only; use the other one.
+- `caller does not have permission` on a sheet the account owns, plus «поза квотою місця» — the
+  owner's Google storage is full (e.g. a paid Google One plan lapsed). Google then blocks editing
+  every Sheet/Doc that account owns. Reconnecting will NOT help and copies can't be created either.
+  Tell the owner plainly: free up space or restore the storage plan; then re-run `check-write` and
+  redo the postponed writes.
+
 ### Formatting
 ```bash
 gog sheets format <spreadsheetId> "Sheet1!A1:D1" --bold --bg-color "#4285f4" --fg-color white

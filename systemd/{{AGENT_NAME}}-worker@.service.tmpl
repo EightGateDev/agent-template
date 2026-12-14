@@ -1,0 +1,19 @@
+[Unit]
+Description={{AGENT_NAME}} background worker "%i" — runs queued tasks in a separate claude -p session
+After=network-online.target
+
+[Service]
+Type=simple
+User={{AGENT_USER}}
+Group={{AGENT_USER}}
+WorkingDirectory=/opt/{{AGENT_NAME}}
+Environment=AGENT_DIR=/opt/{{AGENT_NAME}}
+EnvironmentFile=/opt/{{AGENT_NAME}}/.env
+ExecStart=/usr/bin/python3 /opt/{{AGENT_NAME}}/skills/worker/worker_loop.py %i
+Restart=always
+RestartSec=10
+# An OOM-kill of a heavy child process must not take the whole worker (and its claude -p) down.
+OOMPolicy=continue
+
+[Install]
+WantedBy=multi-user.target

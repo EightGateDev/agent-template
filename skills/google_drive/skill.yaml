@@ -1,0 +1,11 @@
+name: google_drive
+type: knowledge
+version: 1.0.0
+label: "Google Drive"
+group: personal
+order: 27
+capability: "Save, find, download, share and organize files in your Google Drive"
+description: |
+  Google Drive via the gog CLI: search, list, upload (incl. files from Telegram), download,
+  folders, share, rename, move, trash. Same Google connection as Gmail/Calendar
+  (skills/google_calendar/SETUP.md); reference in skills/google_drive/prompt.md.

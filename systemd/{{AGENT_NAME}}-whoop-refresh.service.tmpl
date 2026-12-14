@@ -1,0 +1,21 @@
+[Unit]
+Description={{AGENT_NAME}} WHOOP token refresh — keep the WHOOP grant alive
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User={{AGENT_USER}}
+Group={{AGENT_USER}}
+WorkingDirectory=/opt/{{AGENT_NAME}}
+Environment=AGENT_DIR=/opt/{{AGENT_NAME}}
+# HOME decides where the refresher looks for ~/.config/whoop/{credentials,tokens}.json.
+# Without it systemd hands the unit the box default and the refresher silently rotates
+# nothing while reporting success.
+Environment=HOME=/opt/{{AGENT_NAME}}
+Environment=WHOOP_LOG_FILE=/opt/{{AGENT_NAME}}/logs/whoop_refresh.log
+# TELEGRAM_BOT_TOKEN + TELEGRAM_OWNER_ID: the refresher messages the owner ONCE after
+# three consecutive unrecoverable failures. Without the env it fails silently.
+EnvironmentFile=/opt/{{AGENT_NAME}}/.env
+ExecStart=/usr/bin/python3 /opt/{{AGENT_NAME}}/skills/whoop/whoop_token_refresh.py
+Nice=10

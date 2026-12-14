@@ -1,0 +1,18 @@
+# packages/agent-template/skills/followup/skill.yaml
+name: followup
+description: Фолоуап власнику — нагадай йому в DM про повідомлення в чатах, на які він не відреагував за 5 хв
+
+run: "python3 skills/followup/followup.py <log|status>"
+requires_auth: "нічого — працює з локальної історії messages.db"
+
+key_operations:
+  - "СИСТЕМА-ФОЛОУАП тригер → рішення пінгувати власника в DM чи мовчати"
+  - "followup.py log 'ping|silent: причина' — журнал рішень (ОБОВʼЯЗКОВО після тригера)"
+  - "followup.py status — за якими чатами надж уже був"
+
+notes: |
+  Вмикається ТІЛЬКИ через FOLLOWUP_WATCH=1 в .env — без нього воркер мовчить.
+  Інжектить skills/followup/worker.py (systemd timer, 60s тік).
+  Воркер — тупий будильник: збирає ФАКТИ з messages.db і рейки
+  (≥5 хв, дедуп по тригеру, min 15хв між наджами, тихі години).
+  ВСІ рішення і тексти — твої. Дефолт — мовчати. Лог: logs/followup.log.

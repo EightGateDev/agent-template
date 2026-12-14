@@ -1,0 +1,28 @@
+[Unit]
+Description={{AGENT_NAME}} agent watchdog — restarts Claude tmux session if crashed
+After={{AGENT_NAME}}-claude.service
+Wants={{AGENT_NAME}}-claude.service
+
+[Service]
+Type=simple
+User={{AGENT_USER}}
+Group={{AGENT_USER}}
+WorkingDirectory=/opt/{{AGENT_NAME}}
+EnvironmentFile=/opt/{{AGENT_NAME}}/.env
+ExecStart=/bin/bash -c 'while true; do \
+  if ! tmux has-session -t {{AGENT_NAME}} 2>/dev/null; then \
+    echo "$(date): Session {{AGENT_NAME}} not found, restarting..."; \
+    bash /opt/{{AGENT_NAME}}/start.sh; \
+  fi; \
+  sleep 60; \
+done'
+Restart=always
+RestartSec=10s
+# Same containment as {{AGENT_NAME}}-claude.service. Claude only starts under -claude at boot;
+# after any crash or restart this loop launches it, so the session lives in THIS cgroup.
+# Without a cap here an OOM-looping restart could take the whole box down.
+TasksMax=600
+MemoryMax=85%
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,59 @@
+name: instagram
+description: Instagram/Facebook/Threads/TikTok social media — DMs, comments, content publishing via Meta Graph API
+auth: OAuth flow — run instagram_get_auth_url, open link in browser, pass code to instagram_exchange_code
+platforms:
+  instagram:
+    tools: 15 (auth, post_photo, post_carousel, post_reel, delete_media, comment_on_media, get_conversations, get_messages, send_dm, get_my_media, get_comments, reply_comment, get_account_insights, get_media_insights)
+    channel: |
+      Real-time DM+comment injection via the bun channel plugin: Instagram events come from an events queue you host
+      (INSTAGRAM_EVENTS_URL, polled every 5s, contract in channel/README.md); Facebook Page DMs/comments are polled straight from Graph.
+      Photos/voice/video in Direct are downloaded first: image_path / image_paths (comma-separated) — Read each;
+      file_path / file_paths for video/audio/files; a DM with no text arrives as «(фото без підпису)», «(2 фото)…».
+      A fresh OAuth token in .env is picked up on the next poll — no restart needed.
+    direct_counter: |
+      python3 skills/instagram/dm_stats.py [--date YYYY-MM-DD | --days N] [--json]
+      Скільки людей написали в Direct за день (місцевий час), з них нові / повторно — з історії Meta,
+      не з черги. Для лічильника Direct і щоденного звіту: `--json` у звіт, текстовий рядок — власнику.
+    login_modes: |
+      Two Meta products drive the same account and they are NOT interchangeable.
+      - Instagram Login (default): api.instagram.com → graph.instagram.com.
+        Posts, DMs, comments, insights (instagram_business_manage_insights). Meta exposes NO delete on media here.
+      - Facebook Login (set up by the facebook platform below): graph.facebook.com.
+        Adds instagram_delete_media via instagram_manage_contents.
+      platforms/instagram.py::_ig_ctx() prefers the Page token whenever
+      FACEBOOK_PAGE_TOKEN + FACEBOOK_IG_USER_ID exist, else falls back.
+    limits: |
+      25 published posts / 24h rolling window per account.
+      Carousel: 2-10 photos; delete takes the parent container id, never a child.
+      A published caption CANNOT be edited via any API — mark posts with
+      instagram_comment_on_media instead.
+  facebook:
+    tools: 17 (auth, list_pages, select_page, status, post_photos, post_text, edit_post, delete_post, get_posts, get_comments, reply_comment, comment_on_post, hide_comment, send_dm, get_conversations, get_messages)
+    auth: Facebook Login — facebook_get_auth_url → owner grants → facebook_exchange_code
+    setup: skills/instagram/FACEBOOK_SETUP.md
+    requires: |
+      The Instagram Business account must be LINKED to the Facebook Page,
+      otherwise FACEBOOK_IG_USER_ID stays empty and Instagram deletion,
+      plus inbound IG messaging via this flow, do not work. Only the account
+      owner can make that link (Instagram → Settings → Accounts Center).
+    notes: |
+      Page token derived from a long-lived user token does not expire.
+      Messenger sends are delivered only inside Meta's 24h window since the
+      person last wrote. Facebook Groups posting is IMPOSSIBLE — Meta removed
+      the Groups API and publish_to_groups on 2024-04-22.
+  threads:
+    tools: 6 (auth, post, reply, get_comments, reply_comment)
+    status: beta
+  tiktok:
+    tools: 3 (get_auth_url, exchange_code, post_video)
+    auth: OAuth (PKCE) — connect link → TIKTOK_REDIRECT_URI (your own HTTPS page) → paste the code or the whole address bar
+    tokens: access ~24h, auto-refreshed via refresh_token before each post
+    privacy: SELF_ONLY while TIKTOK_SANDBOX=true (private + in-app confirm); PUBLIC_TO_EVERYONE once app audited
+    setup: skills/instagram/TIKTOK_SETUP.md
+notes: |
+  Token lifetime: 60 days (Instagram), refresh via exchange_code.
+  subscribed_apps: called automatically on exchange_code — required for DM sending.
+  Rate limit: ~30 DMs/day to avoid Meta anti-spam token invalidation.
+  Channel plugin requires INSTAGRAM_ENABLED=true in .env and start.sh --dangerously-load-development-channels flag.
+  Env: META_APP_ID, META_APP_SECRET, META_REDIRECT_URI (Instagram/Facebook), THREADS_APP_ID/SECRET/REDIRECT_URI, TIKTOK_CLIENT_KEY/SECRET/REDIRECT_URI — your own apps.
+  A local picture is uploaded to catbox.moe to get the public URL Meta needs; if that is refused pass image_url instead.

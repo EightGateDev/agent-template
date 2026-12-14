@@ -1,0 +1,24 @@
+name: proactive
+description: Проактивність — сам ініціюй розмову з власником, коли є справжній привід; мотиваційна підтримка по-людськи
+
+run: "python3 skills/proactive/pulse.py <next|log|status> …"
+requires_auth: "нічого — працює з локальної історії messages.db"
+
+key_operations:
+  - "СИСТЕМА-ПУЛЬС тригер → рішення писати/мовчати за трьома фільтрами (SKILL.md)"
+  - "pulse.py next '<+18h|ISO|tomorrow HH:MM>' --note '…' — сам признач наступний пульс"
+  - "pulse.py log 'wrote|silent: причина' — журнал рішень"
+  - "persona/open_loops.md — живі нитки розмов (веди в кожній розмові)"
+  - "persona/motivation_profile.md — що мотивує САМЕ цього власника"
+  - "proactive/topics.json — кандидати тем, зібрані воркером; читай ПЕРШИМ на пульсі"
+
+notes: |
+  Пульс інжектить skills/proactive/pulse_worker.py (systemd timer, 60s тік).
+  Воркер — тупий будильник: цифри + рейки (min 30хв, fallback 24h, вивчене вікно сну).
+  ВСІ рішення і тексти — твої. Лог воркера: logs/proactive.log.
+
+  За замовчуванням (.env.example) PROACTIVE_PROFILE=off — проактивність вимкнена.
+  Дефолт пульсу — мовчати, АЛЕ: якщо в .env є PROACTIVE_PROFILE=daily, діє добова гарантія
+  (розділ «Профіль daily» у SKILL.md) — жодна доба без однієї твоєї ініціативи, і на
+  тригері «ДОБОВИЙ ДЕДЛАЙН» мовчання не є допустимим результатом. Теми для нього
+  збирає topics.py у proactive/topics.json.

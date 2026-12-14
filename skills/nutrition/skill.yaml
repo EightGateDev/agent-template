@@ -1,0 +1,26 @@
+name: nutrition
+description: Нутриціолог — анкета й норми, щоденник їжі з фото, вага й тренд, розклад пінгів на кожен прийом, трекер холодильника й нагадування, які повторює таймер
+
+run: "python3 skills/nutrition/nutrition.py <profile set|profile show|log add|today|week|weight add|weight trend|schedule set|schedule show|schedule off|schedule on|fridge add|fridge update|fridge close|fridge show|fridge due|remind add|remind done|remind list|menu set|menu show|menu swap|menu mode|menu done|menu remove|cart add|cart check|cart remove|cart list|cart text|cart clear|water add|water undo|water show|context add|context list|context remove|changes pending|changes ack|summary add|summary list|progress|forget --confirm|dashboard> … [--source app|chat|lira]"
+
+key_operations:
+  - "анкета клієнта → норма ккал і білка (Mifflin, білок 1,8 г/кг, підлога 1500/1200); кухня й міри — теж в анкеті"
+  - "фото їжі → діапазон ккал і білок → рядок у щоденнику (прийом, уточнення, залишок, пропущено); доба біологічна"
+  - "з'їдено й лишилось за день, середні за тиждень"
+  - "вага і 7-денний тренд"
+  - "розклад клієнта: план дня зранку, пінг на кожен прийом, заготовки й розморожування, тиждень; кінець пінгів — ping_until"
+  - "трекер холодильника: що псується, до коли, коли нагадати"
+  - "нагадування, які повторює таймер: уже в холодильнику, мʼясо в морозилці, кошик чекає, етикетки після доставки"
+  - "меню тижня (menu.json): страви з інгредієнтами й варіантами, заміна, режим cook/order/leftover; інгредієнти «немає вдома» самі йдуть у кошик"
+  - "кошик (cart.json): відділи магазину, текст для копіювання, куплене з кошика → у запаси; попередження про алергени"
+  - "вода (water.jsonl), довгий контекст клієнта (context.json), підсумки тижнів, прогрес і серія"
+  - "зміни з власного застосунку (--source app → changes.jsonl): changes pending / changes ack — таймер будить агента; tick.py --onboarding — негайно після форми параметрів"
+  - "forget --confirm: усе в .trash на 7 днів; dashboard: єдиний JSON-знімок для власного застосунку (no_numbers / medical_hold прибирають числа)"
+
+notes: |
+  Правила роботи (обов'язкові) — skills/nutrition/RULES.md, протоколи — skills/nutrition/SKILL.md, знання —
+  skills/nutrition/playbook.md. Дані клієнта — nutrition/ у каталозі агента (лише через nutrition.py).
+  Необовʼязковий таймер <agent>-nutrition-tick (tick.py, раз на 5 хв) дозволяє агенту писати першим за розкладом клієнта
+  (план дня, пінг на прийом, холодильник, нагадування); журнал таймера — nutrition/tick.log. Вмикає власник:
+  systemctl enable --now <agent>-nutrition-tick.timer. Без таймера скіл працює лише за запитами.
+  Лише stdlib Python 3.10+. Ключів і зовнішніх сервісів не потребує; Сільпо-кошик — окремий скіл silpo.

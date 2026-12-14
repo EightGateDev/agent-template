@@ -3,8 +3,8 @@ Description={{AGENT_NAME}} Vikunja reminder worker
 
 [Service]
 Type=oneshot
-User=claudebot
-Group=claudebot
+User={{AGENT_USER}}
+Group={{AGENT_USER}}
 WorkingDirectory=/opt/{{AGENT_NAME}}
 Environment=AGENT_DIR=/opt/{{AGENT_NAME}}
 EnvironmentFile=/opt/{{AGENT_NAME}}/.env

@@ -1,0 +1,13 @@
+[Unit]
+Description={{AGENT_NAME}} MCP-plugin watchdog — restart Claude when Telegram MCP silently dies
+After={{AGENT_NAME}}-watchdog.service
+Wants={{AGENT_NAME}}-watchdog.service
+
+[Service]
+Type=oneshot
+User={{AGENT_USER}}
+Group={{AGENT_USER}}
+WorkingDirectory=/opt/{{AGENT_NAME}}
+Environment=AGENT_DIR=/opt/{{AGENT_NAME}}
+EnvironmentFile=/opt/{{AGENT_NAME}}/.env
+ExecStart=/usr/bin/python3 /opt/{{AGENT_NAME}}/scripts/mcp_watchdog.py

@@ -1,0 +1,25 @@
+[Unit]
+Description={{AGENT_NAME}} absolute-guard daemon — warm Claude guard for outbound replies
+After=network.target
+
+[Service]
+Type=simple
+User={{AGENT_USER}}
+Group={{AGENT_USER}}
+WorkingDirectory=/opt/{{AGENT_NAME}}
+# Dormant until a guard is provisioned: without guard.env the unit does not start, so a fresh
+# agent ships the guard installed-but-off. Activate = create guard.env (mode 600) and start.
+ConditionPathExists=/opt/{{AGENT_NAME}}/guard/guard.env
+# guard.env holds CLAUDE_CODE_OAUTH_TOKEN=<token from `claude setup-token`> for the guard's account.
+EnvironmentFile=/opt/{{AGENT_NAME}}/guard/guard.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=GUARD_SOCK=/opt/{{AGENT_NAME}}/guard/guard.sock
+# GUARD_HOME defaults to <guard dir>/lhome (lean claude config); the OAuth token env selects the account.
+Environment=GUARD_MODEL=claude-sonnet-5-5
+Environment=GUARD_RESET_EVERY=40
+ExecStart=/usr/bin/python3 /opt/{{AGENT_NAME}}/guard/guard_daemon.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

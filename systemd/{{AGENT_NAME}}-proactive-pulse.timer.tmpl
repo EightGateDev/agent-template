@@ -1,0 +1,11 @@
+[Unit]
+Description={{AGENT_NAME}} proactive pulse — tick every 60s (worker gates decide)
+
+[Timer]
+OnBootSec=120s
+OnUnitActiveSec=60s
+AccuracySec=5s
+Unit={{AGENT_NAME}}-proactive-pulse.service
+
+[Install]
+WantedBy=timers.target

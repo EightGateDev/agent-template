@@ -1,0 +1,6 @@
+{
+  "name": "instagram-dm",
+  "description": "Instagram DM + comments channel for Claude Code — polls an events queue you host (Meta webhook backed) and Facebook Page messages from Graph",
+  "version": "1.0.0",
+  "keywords": ["instagram", "messaging", "channel", "mcp"]
+}

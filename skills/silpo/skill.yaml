@@ -1,0 +1,14 @@
+name: silpo
+description: Офіційний MCP Сільпо на акаунті користувача — пошук товарів із КБЖВ і складом, кошик під меню
+
+run: "python3 skills/silpo/handler.py <auth-start|auth-finish \"<адреса з адресного рядка>\"|status|tools|schema <tool>|call <tool> '<json>'>"
+requires_auth: "вхід користувача в Сільпо (OAuth 2.1 + PKCE): кнопка з auth-start → SMS на сайті Сільпо → копія адреси з адресного рядка (редірект SILPO_REDIRECT_URI, за замовчуванням localhost) → auth-finish"
+
+key_operations:
+  - "підключити Сільпо кнопкою"
+  - "знайти товари під меню, КБЖВ і склад"
+  - "зібрати й показати кошик: позиції, ціни, сума"
+  - "оформити — лише після «так» користувача"
+
+notes: |
+  Токени — $AGENT_DIR/.config/silpo/ (0600), поза skills/. Лише stdlib. Протокол — skills/silpo/SKILL.md.

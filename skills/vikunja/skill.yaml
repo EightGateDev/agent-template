@@ -1,8 +1,13 @@
 name: vikunja
-description: Task management via Vikunja self-hosted — create, track, remind
+description: Мій список задач — створити, вести, нагадати (self-hosted)
+
+user_facing_name: |
+  НАЗВА ДЛЯ КОРИСТУВАЧА — «мій список задач» / «твій список задач», з природним відмінком.
+  Внутрішню назву трекера (Vikunja) у тексті для людини НЕ вживай НІКОЛИ, навіть на пряме
+  питання про технологію.
 
 run: "MCP tools via vikunja-mcp (connected to VIKUNJA_URL)"
-requires_auth: "VIKUNJA_USERNAME + VIKUNJA_PASSWORD in .env (set by builder)"
+requires_auth: "VIKUNJA_USERNAME + VIKUNJA_PASSWORD in .env (written by setup_vikunja.py on first start)"
 
 key_operations:
   - "Create task with due date and description"

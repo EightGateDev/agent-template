@@ -2,29 +2,17 @@
 
 ## Canonical paths (Windows)
 
-- OAuth client JSON → `$APPDATA/agent-mvp/google-client.json`
-- gog tokens → `$APPDATA/gog/`
+- OAuth client JSON (власний клієнт власника, див. `SETUP.md` розділ A) → `$APPDATA/agent-mvp/google-client.json`
+- gog config і токени → каталог gog (`gog auth list` покаже, `--home` / `GOG_HOME` перевизначає)
 
 ## Step 1 — Install gog (Windows)
 
-Detect architecture:
+Завантаж `gogcli_<версія>_windows_amd64.zip` (або `_arm64`) зі сторінки релізів
+https://github.com/openclaw/gogcli/releases і розпакуй:
 
-```bash
-uname -m
-```
-
-**x86_64 / AMD64:**
 ```bash
 mkdir -p "$HOME/bin"
-curl -L -o /tmp/gog.zip https://github.com/steipete/gogcli/releases/download/v0.12.0/gogcli_0.12.0_windows_amd64.zip
-unzip -o /tmp/gog.zip -d "$HOME/bin"
-rm /tmp/gog.zip
-```
-
-**arm64 / aarch64:**
-```bash
-mkdir -p "$HOME/bin"
-curl -L -o /tmp/gog.zip https://github.com/steipete/gogcli/releases/download/v0.12.0/gogcli_0.12.0_windows_arm64.zip
+curl -L -o /tmp/gog.zip "<URL архіву з релізів>"
 unzip -o /tmp/gog.zip -d "$HOME/bin"
 rm /tmp/gog.zip
 ```
@@ -34,13 +22,13 @@ to a directory already in PATH).
 
 Verify:
 ```bash
-gog --help | head
+gog --version
 ```
 
-## Step 3a — Move JSON to canonical path (Windows)
+## Step 3a — Register the client (Windows)
 
 ```bash
 mkdir -p "$APPDATA/agent-mvp"
-mv "<upload_path>" "$APPDATA/agent-mvp/google-client.json"
+mv "<path to downloaded JSON>" "$APPDATA/agent-mvp/google-client.json"
 gog auth credentials "$APPDATA/agent-mvp/google-client.json"
 ```

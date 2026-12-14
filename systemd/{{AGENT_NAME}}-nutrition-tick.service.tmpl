@@ -1,0 +1,12 @@
+[Unit]
+Description={{AGENT_NAME}} nutritionist schedule — day plan, meal pings, weekly menu (optional, owner enables)
+
+[Service]
+Type=oneshot
+User={{AGENT_USER}}
+Group={{AGENT_USER}}
+WorkingDirectory=/opt/{{AGENT_NAME}}
+Environment=AGENT_DIR=/opt/{{AGENT_NAME}}
+EnvironmentFile=/opt/{{AGENT_NAME}}/.env
+ExecStart=/usr/bin/python3 /opt/{{AGENT_NAME}}/skills/nutrition/tick.py
+TimeoutStartSec=120

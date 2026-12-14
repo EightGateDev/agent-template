@@ -1,0 +1,79 @@
+{
+  "_comment": "ПРИКЛАД. Робоча копія живе в data/scheduled_tasks.json агента. Регулярні задачі без моделі: їх запускає systemd-таймер через skills/scheduled/run_task.py (ставить install_timers.py --apply). `enabled` — чи встановлено таймер. `calendar` — OnCalendar systemd з таймзоною. `persistent` — наздогнати пропущений запуск після простою. `expect_sent` — вимагати \"sent\": true у виводі. `warn_rc` — коди виходу, що не вважаються збоєм. `vikunja` — (необовʼязково) номер задачі-двійника з лейблом `timer`. `alert_policy`: escalate | always | never — збій іде власнику в Telegram (TELEGRAM_OWNER_ID); `alert_chat` — (необовʼязково) інший чат для алертів; `vikunja_project` — (необовʼязково) проєкт, куди класти задачу агенту «розберись».",
+  "tasks": {
+    "daily-report": {
+      "title": "Щоденний звіт власнику, 20:00",
+      "calendar": [
+        "*-*-* 20:00:00 Europe/Kyiv"
+      ],
+      "persistent": true,
+      "steps": [
+        [
+          "python3",
+          "skills/my_skill/daily_report.py",
+          "--send"
+        ]
+      ],
+      "expect_sent": true,
+      "enabled": false
+    },
+    "weekly-backup": {
+      "title": "Тижневий бекап даних, неділя 03:00 (нікуди не шле)",
+      "calendar": [
+        "Sun *-*-* 03:00:00 Europe/Kyiv"
+      ],
+      "persistent": true,
+      "steps": [
+        [
+          "python3",
+          "skills/my_skill/backup.py"
+        ]
+      ],
+      "expect_sent": false,
+      "enabled": false
+    },
+    "monitor": {
+      "title": "Перевірка стану сервісу кожні 30 хв, 09:00–21:00",
+      "calendar": [
+        "*-*-* 09..21:00,30:00 Europe/Kyiv"
+      ],
+      "persistent": false,
+      "steps": [
+        [
+          "python3",
+          "skills/my_skill/monitor.py",
+          "--send"
+        ]
+      ],
+      "expect_sent": false,
+      "enabled": false
+    },
+    "selftest": {
+      "title": "Самоперевірка раннера (нікуди не шле)",
+      "calendar": [],
+      "steps": [
+        [
+          "python3",
+          "-c",
+          "print('{\"sent\": true}')"
+        ]
+      ],
+      "expect_sent": true,
+      "enabled": false
+    },
+    "selftest-fail": {
+      "title": "Самоперевірка збою (запускай з --dry-alerts)",
+      "calendar": [],
+      "steps": [
+        [
+          "python3",
+          "-c",
+          "import sys; print('щось пішло не так'); sys.exit(7)"
+        ]
+      ],
+      "expect_sent": false,
+      "enabled": false
+    }
+  },
+  "alert_policy": "escalate"
+}

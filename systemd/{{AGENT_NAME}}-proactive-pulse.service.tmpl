@@ -1,0 +1,13 @@
+[Unit]
+Description={{AGENT_NAME}} proactive pulse worker — agent-scheduled wake
+
+[Service]
+Type=oneshot
+TimeoutStartSec=300
+User={{AGENT_USER}}
+Group={{AGENT_USER}}
+WorkingDirectory=/opt/{{AGENT_NAME}}
+Environment=AGENT_DIR=/opt/{{AGENT_NAME}}
+Environment=HOME=/opt/{{AGENT_NAME}}
+EnvironmentFile=/opt/{{AGENT_NAME}}/.env
+ExecStart=/usr/bin/python3 /opt/{{AGENT_NAME}}/skills/proactive/pulse_worker.py

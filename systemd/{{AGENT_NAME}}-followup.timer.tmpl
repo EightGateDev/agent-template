@@ -1,0 +1,11 @@
+[Unit]
+Description={{AGENT_NAME}} owner follow-up — tick every 60s (worker gates decide; off unless FOLLOWUP_WATCH=1)
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=60s
+AccuracySec=5s
+Unit={{AGENT_NAME}}-followup.service
+
+[Install]
+WantedBy=timers.target

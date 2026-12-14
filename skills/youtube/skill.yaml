@@ -1,0 +1,11 @@
+name: youtube
+description: Search YouTube videos and analyze video content (transcript + metadata)
+run: "python skills/youtube/handler.py <search|metadata|transcript|analyze> [args]"
+requires_env:
+  - YOUTUBE_API_KEY    # або файл ~/.config/google-ai/youtube-api-key
+  - SUPADATA_API_KEY   # або файл ~/.config/supadata/api-key
+usage:
+  - 'python skills/youtube/handler.py search "запит" --max 10 --lang uk'
+  - 'python skills/youtube/handler.py analyze "https://youtu.be/VIDEO_ID" --lang uk'
+  - 'python skills/youtube/handler.py transcript "VIDEO_ID" --lang en'
+  - 'python skills/youtube/handler.py metadata "URL_or_ID"'

@@ -1,0 +1,97 @@
+#!/bin/bash
+# {{AGENT_NAME}} — one-time initialization
+# Run once: bash /opt/{{AGENT_NAME}}/init.sh
+
+AGENT_DIR="/opt/{{AGENT_NAME}}"
+SESSION="{{AGENT_NAME}}"
+export PATH="$HOME/.bun/bin:/usr/local/bin:$PATH"
+
+# Source agent env
+[[ -f "$AGENT_DIR/.env" ]] && set -a && source "$AGENT_DIR/.env" && set +a
+
+echo ""
+echo "=== {{AGENT_NAME}} — initialization ==="
+echo ""
+
+# ── Step 1: Claude Code authentication ──────────────────────────────────────
+if [[ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]]; then
+  echo "  ✓ Using pre-configured OAuth token (no browser login needed)"
+else
+  echo "  → Authenticating Claude Code (browser login required)..."
+  "${CLAUDE_BIN:-$HOME/.bun/bin/claude}" auth login
+fi
+
+# ── Step 2: Start agent session ─────────────────────────────────────────────
+echo ""
+echo "  → Starting agent session..."
+bash "$AGENT_DIR/start.sh"
+
+# Auto-accept the two interactive prompts Claude shows on first run:
+#   Prompt 1 — Folder trust: "Yes, I trust this folder" is option 1 (default) → Enter
+#   Prompt 2 — Bypass permissions: "Yes, I accept" is option 2 → Down then Enter
+sleep 4
+if tmux has-session -t "$SESSION" 2>/dev/null; then
+    PANE=$(tmux capture-pane -t "$SESSION" -p 2>/dev/null || echo '')
+    if echo "$PANE" | grep -q 'trust this folder'; then
+        tmux send-keys -t "$SESSION" Enter
+        echo "  ✓ Auto-accepted folder trust"
+        sleep 3
+    fi
+fi
+if tmux has-session -t "$SESSION" 2>/dev/null; then
+    PANE=$(tmux capture-pane -t "$SESSION" -p 2>/dev/null || echo '')
+    if echo "$PANE" | grep -q 'Bypass Permissions\|bypass permissions\|Yes, I accept'; then
+        tmux send-keys -t "$SESSION" Down Enter
+        echo "  ✓ Auto-accepted bypass permissions"
+        sleep 3
+    fi
+fi
+
+# ── Step 3: Enable watchdogs ─────────────────────────────────────────────────
+sudo systemctl enable {{AGENT_NAME}}-watchdog.service 2>/dev/null || true
+sudo systemctl start  {{AGENT_NAME}}-watchdog.service 2>/dev/null || true
+echo "  ✓ Session watchdog enabled"
+
+sudo systemctl enable {{AGENT_NAME}}-mcp-watchdog.timer 2>/dev/null || true
+sudo systemctl start  {{AGENT_NAME}}-mcp-watchdog.timer 2>/dev/null || true
+echo "  ✓ MCP watchdog timer enabled (Telegram auto-restart every 60s)"
+
+sudo systemctl enable {{AGENT_NAME}}-limit-watcher.timer 2>/dev/null || true
+sudo systemctl start  {{AGENT_NAME}}-limit-watcher.timer 2>/dev/null || true
+echo "  ✓ Usage-limit watcher timer enabled (every 30s)"
+
+# Memory guard: logs-only (MEM_GUARD=dry) until you set MEM_GUARD=kill in .env
+sudo systemctl enable {{AGENT_NAME}}-mem-guard.timer 2>/dev/null || true
+sudo systemctl start  {{AGENT_NAME}}-mem-guard.timer 2>/dev/null || true
+echo "  ✓ Memory guard timer enabled (dry-run by default)"
+
+echo ""
+echo "=========================================="
+echo "  Agent {{AGENT_NAME}} started!"
+echo "=========================================="
+echo ""
+
+if [[ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]]; then
+  echo "  Telegram plugin pre-configured — agent is ready."
+  echo "  Attach to verify: tmux attach -t $SESSION"
+else
+  echo "  Next: pair Telegram bot"
+  echo ""
+  echo "  1. Attach to Claude Code session:"
+  echo "       tmux attach -t $SESSION"
+  echo ""
+  echo "  2. Inside Claude Code, run:"
+  echo "       /plugin marketplace add anthropics/claude-plugins-official"
+  echo "       /plugin install telegram@claude-plugins-official"
+  echo "       /telegram:configure \$TELEGRAM_BOT_TOKEN"
+  echo "       /reload-plugins"
+  echo ""
+  echo "  3. Send ANY message to your Telegram bot → get pairing code"
+  echo ""
+  echo "  4. In Claude Code:"
+  echo "       /telegram:access pair <code>"
+  echo "       /telegram:access policy allowlist"
+  echo ""
+  echo "  5. Detach: Ctrl+B then D"
+fi
+echo ""

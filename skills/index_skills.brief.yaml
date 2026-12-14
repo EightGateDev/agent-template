@@ -1,0 +1,452 @@
+# Короткий індекс скілів — він у контексті завжди. Точні команди (key_operations) і правила
+# (notes) кожного скіла — у skills/index_skills.yaml: перед першим використанням скіла в розмові
+# відкрий його розділ звідти через Read. Файл генерується з index_skills.yaml — не правити руками.
+always_available:
+  google_workspace:
+    desc: 'Робочий посібник Google-агента: розбір і прибирання пошти, листи стилем власника, таблиці, календар,
+      Google Tasks і Диск — точні команди gog, що вважати важливим, формат звіту, що робити лише після «так». Перед
+      роботою з Google-сервісом — розділ цього сервісу звідти.'
+    run: конвенція без коду — протокол у skills/google_workspace/SKILL.md
+  nutrition:
+    desc: 'Нутриціолог: анкета й норми (Mifflin, білок 1,8 г/кг, підлога 1500/1200), щоденник їжі з фото, вага й
+      тренд, розклад, за яким таймер будить тебе «СИСТЕМА-НУТРИЦІОЛОГ …». Протоколи — skills/nutrition/SKILL.md,
+      знання — skills/nutrition/playbook.md.'
+    run: python3 skills/nutrition/nutrition.py <profile set|profile show|log add|today|week|weight add|weight trend|schedule
+      set|schedule show|schedule off|schedule on> …
+  silpo:
+    desc: 'Офіційний MCP Сільпо на акаунті клієнта: пошук товарів із КБЖВ і складом, кошик під меню. Вхід — кнопкою
+      (auth-start), клієнт повертає адресу зі сторінки колбеку (ваш redirect-хост). Оформлення, слот і бонуси —
+      лише після «так». Протокол — skills/silpo/SKILL.md.'
+    run: python3 skills/silpo/handler.py <auth-start|auth-finish "<адреса зі сторінки>"|status|tools|schema <tool>|call
+      <tool> '<json>'>
+  read_messages:
+    desc: Recent thread dump by chat. --search = full-history substring search across ALL chats (Cyrillic-aware).
+      Use --search for ANY check/find/when-did-X-write message request — the injected 10-msg window is only a snapshot.
+    run: python skills/read_messages/handler.py <chat_id> [limit=40]  ·  --search "text" [--user N] [--chat ID]
+      [--since YYYY-MM-DD] [--until YYYY-MM-DD]  ·  --media [--kind photo|voice|document] [--chat ID] [--since …]
+      [--until …]
+  agent_browser:
+    desc: 'Справжній headless-браузер (Chrome) для сторінок, які звичайний запит не читає: SPA/JS-календарі та бронювання,
+      галереї, що підвантажуються скриптом, кабінети за формою логіну. `read` робить усе одним викликом — відкрити,
+      дочекатись рендера, забрати текст, закрити. Ходить зі звичайним підписом Chrome (сайти, що ріжуть HeadlessChrome,
+      відкриваються); сторінка 403/«Just a moment» → код 1 і підказка — тоді codex_web_fetch.'
+    run: python skills/agent_browser/handler.py read <url> [--wait SEC] [--chars N]  ·  open|snapshot|click|type|eval|screenshot|close
+      <args>  ·  --guide
+  ads_library:
+    desc: 'Бібліотека реклами Meta (Facebook/Instagram) по слову або за посиланням клієнта: скільки всього реклам,
+      хто рекламує, скільки днів крутиться кожна, скільки запущено за тиждень, де кілька версій креативу, на які
+      сайти ведуть. Для оцінки попиту й конкуренції на товар. WebFetch і codex_web_fetch тут бачать лише порожню
+      сторінку з заголовком — одразу сюди.'
+    run: python skills/ads_library/handler.py search "<слово>" [--country UA] [--status active|all] [--media all|video|image]
+      [--top 10] [--json]  ·  url "<посилання на пошук у Бібліотеці реклами>"
+  google_trends:
+    desc: 'Google Trends: як змінюється інтерес до товару в пошуку Google — зараз, пік, останній місяць до попереднього,
+      до того ж часу рік тому, сезонність, крива по місяцях; з --related — схожі запити до першого слова (найчастіші
+      й ті, що ростуть). Оцінка товару — ОДИН виклик `--period 5y --related`, разом з ads_library. Браузер, WebFetch
+      і Codex на Trends отримують 429 — лише цей скіл.'
+    run: python skills/google_trends/handler.py "<слово>" ["<слово 2>" … до 5] [--geo UA|world] [--period 7d|1m|3m|12m|5y]
+      [--related] [--json]  ·  --status
+  mempalace_query:
+    desc: Broader memory context from MemPalace service
+    run: python skills/mempalace_query/handler.py <chat_id> [query]
+    requires_env: MEMEPALACE_URL
+  user_health:
+    desc: Personal health tracking, stored in local SQLite (no key needed)
+    run: python skills/user_health/handler.py <log|get|summary> [args]
+  cobalt_dl:
+    desc: Download a PUBLIC Instagram reel/post (or other social video/photo) with NO IP block — relays via Cobalt
+      community instances (their IP, not ours). Returns local file path. No key, no cookies.
+    run: python skills/cobalt_dl/handler.py <url> [output_dir] [--frames=N]
+  proactive:
+    desc: Проактивні повідомлення власнику — self-scheduled пульс, дефолт мовчати; мотиваційна підтримка по-людськи.
+      Протокол у skills/proactive/SKILL.md
+    run: 'python3 skills/proactive/pulse.py next ''<+18h|ISO|tomorrow HH:MM>'' [--note ''…'']  ·  log ''wrote|silent:
+      причина''  ·  status'
+  custom:
+    desc: Мої власні збережені команди — рутини, які я одного разу оформив і тепер повторюю однаково
+    run: реєстр — skills/custom/INDEX.md; кожна команда — skills/custom/<назва>/SKILL.md
+  self_extend:
+    desc: Зберігай повторювані процедури як власні команди у skills/custom/ (за явною згодою власника); твій реєстр
+      — skills/custom/INDEX.md
+    run: протокол у skills/self_extend/SKILL.md (без коду)
+  stick_scene:
+    desc: 'Анімована схема відео: схема будується крок за кроком, камера наїжджає на кожен крок, над блоками чоловічки
+      показують дію, іконки, галочки, конфеті; квадратний ролик у чат. Щоразу під тему, не під копірку: різні форми,
+      вільні сценки-метафори з персонажами, без ведучого за замовчуванням. «Дай / покажи / поясни / намалюй схему»,
+      «як це працює», «поясни наочно / на пальцях», «не розумію» — це сюди, а не абзацом тексту і не статичною картинкою.
+      Бери й сам, коли так зрозуміліше: процес, етапи, план, порівняння, структура, цикл, воронка, підсумок розмови.
+      Форми flow / cycle / tree / compare / timeline / funnel — готово за ~15–30 с; вільна сценка-метафора — 3–5
+      хв. За замовчуванням без звуку (крутиться як GIF); --voice — лише коли просять «зі звуком» або для довгого
+      пояснення. Доставлено лише після STICK_VIDEO_SENT. Посібник — skills/stick_scene/SKILL.md (прочитай перед
+      першим разом).'
+    run: python3 skills/stick_scene/handler.py render <story.json> --chat <chat_id> --trigger asked|own [--reply-to
+      <id>] [--text "підпис"] [--voice] | check <story.json> | sheet <story.json> | new-scene <id> | motion <file.js>
+      --id <id> | doctor
+  followup:
+    desc: Фолоуап власнику — якщо власник не відреагував за 5 хв на повідомлення, що потребує його дії, агент нагадує
+      в DM. Рішення «пінгувати чи ні» приймає сам агент; скіл веде журнал. Протокол — skills/followup/SKILL.md.
+    run: 'python3 skills/followup/followup.py <status|log ''<ping|silent: причина>''> (+ worker.py за таймером)'
+  mentions:
+    desc: Журнал тегів, реплаїв на бота й DM — плагін пише його в коді до того, як агент прочитає повідомлення;
+      відповідь у чат закриває запис сама.
+    run: python3 skills/mentions/mentions.py <open [--all]|close CHAT_ID MESSAGE_ID|stats|ack>
+  outreach:
+    desc: Холодна розсилка листів із журналом лідів (чернетки, відправка, відповіді, макети, сповіщення власнику).
+      Режим — OUTREACH_MODE у .env. Протокол — skills/outreach/SKILL.md.
+    run: python3 skills/outreach/outreach.py <команда> (див. SKILL.md)
+    requires_env: OUTREACH_MODE
+  scheduled:
+    desc: Регулярні детерміновані задачі БЕЗ моделі — systemd-таймери через run_task.py; збій → повідомлення власнику.
+    run: python3 skills/scheduled/install_timers.py <--dry|--apply|--verify>; задачі — data/scheduled_tasks.json
+  worker:
+    desc: Фонові виконавці задач, яким потрібна модель — окремий `claude -p` зі своїм HOME на задачу (черга у Vikunja),
+      діалогова сесія лишається вільною.
+    run: python3 skills/worker/worker_loop.py (юніт <slug>-worker@.service); налаштування — skills/worker/SKILL.md
+    requires_env: VIKUNJA_URL, VIKUNJA_API_TOKEN
+requires_api_key:
+  deep_web_search:
+    desc: ПЛАТНИЙ Perplexity для СПРАВЖНЬОГО дослідження (ринок, конкуренти, огляд багатьох джерел із посиланнями).
+      Звичайний пошук, «знайди це відео / пост / лінк», розпізнавання скріншота — роби САМ своїм веб-пошуком, НЕ
+      цим скілом
+    run: python skills/deep_web_search/handler.py "<query>"
+    requires_env: PERPLEXITY_API_KEY
+  tg_voice_input:
+    desc: Transcribe a Telegram voice message OR a local audio/video file (e.g. a reel .mp4 from cobalt_dl) via
+      Groq Whisper
+    run: python skills/tg_voice_input/handler.py <file_id | local_path>
+    requires_env:
+    - GROQ_API_KEY
+  tg_voice_output:
+    desc: Send voice reply via ElevenLabs TTS
+    run: python skills/tg_voice_output/handler.py <chat_id> "<text>" [--lang sk|de|en]
+    requires_env:
+    - ELEVENLABS_API_KEY
+    - TELEGRAM_BOT_TOKEN
+  meet_voice:
+    desc: Join a Google Meet as a participant and TALK OUT LOUD in it — live two-way voice conversation in Ukrainian
+      or English. Also `--status`, `--cleanup`, `--log`, `--transcript`
+    run: bash skills/meet_voice/handler.sh "<meet-url>" --context "..." --greeting "..."
+    requires_env:
+    - AGENTCALL_API_KEY
+    - ELEVENLABS_API_KEY
+    - GROQ_API_KEY
+  tg_file_reader:
+    desc: Read PDF, DOCX or a text file — the ONE way to read a PDF (presentation, lecture slides, document). Text
+      comes out page by page; pages that are only a picture are named.
+    run: python3 skills/tg_file_reader/handler.py --path <file> [--out <txt>]  |  <file_id> [filename] [--save-to
+      DIR] [--out <txt>]
+    requires_env: TELEGRAM_BOT_TOKEN
+  tg_big_file:
+    desc: 'Великі файли в Telegram, до 2 ГБ. Прийом понад 20 МБ (коли download_attachment відповів «file is too
+      big»): качає повідомлення в inbox, друкує JSON з path; --info — лише назва й розмір. Надсилання понад 50 МБ
+      (відео на 40 хв, лекція, запис): --send — у ДМ, групу або канал.'
+    run: python3 skills/tg_big_file/handler.py --chat <chat_id> --message <message_id> [--info]  |  --send <file>
+      --chat <chat_id> [--caption "…"] [--dry-run]
+    requires_env: TELEGRAM_BOT_TOKEN, TELETHON_API_ID, TELETHON_API_HASH
+  nanobanana:
+    desc: Generate a STATIC image — photos, icons, road signs, infographics, text inside the picture (an explanatory
+      scheme or diagram goes to stick_scene — an animated video scheme); can work FROM reference images the client
+      sent; sends to Telegram if chat_id given
+    run: python skills/nanobanana/handler.py "<prompt>" [chat_id] [--ref FILE ...] [--size WxH]
+    requires_env: GEMINI_API_KEY or OPENAI_API_KEY
+  youtube:
+    desc: Search YouTube videos and analyze content via transcript (YouTube Data API v3 + Supadata.ai)
+    run: python skills/youtube/handler.py <search|metadata|transcript|analyze> [args]
+    requires_env:
+    - YOUTUBE_API_KEY
+    - SUPADATA_API_KEY
+  reel:
+    desc: Download a PUBLIC Reel/TikTok/Short/FB/X and transcribe it — Cobalt (no IP block) primary, yt-dlp fallback
+      + Groq Whisper. Обходить стіну "IG показує reels тільки після логіна".
+    run: python skills/reel/handler.py <analyze|download|transcribe> [args]
+    requires_env: GROQ_API_KEY
+dev_tools:
+  google_tasks:
+    desc: Google Tasks власника — його справи й нотатки в його Google (бачить у Gmail, Календарі й застосунку Tasks).
+      Для агентів із кількома власниками — ще й дзеркало твого списку задач у Google Tasks кожного.
+    run: gog tasks <lists list|list|add|done|update|delete> [args]  ·  python skills/google_tasks/sync.py --owner
+      <key> [--apply]
+    requires_auth: Google з доступом tasks — `gog auth add <email> --services gmail,calendar,docs,sheets,drive,tasks`
+  vikunja:
+    user_facing_name: 'УВАГА — НАЗВА ДЛЯ КОРИСТУВАЧА. У будь-якому тексті для людини це «мій список задач»
+
+      (про свій) або «твій список задач» (про задачі користувача), з природним відмінком.
+
+      Внутрішню назву трекера (Vikunja) користувачу НЕ називай НІКОЛИ — навіть на пряме
+
+      питання «а на чому в тебе задачі?». Vikunja лишається тільки в іменах тулів, змінних
+
+      VIKUNJA_* і логах — це кухня, не відповідь клієнту.
+
+      '
+    desc: Мій список задач — створити, вести, нагадати. Нагадування шле systemd-таймер незалежно від сесії.
+    run: MCP tools via vikunja-mcp (auto-configured for dev agents)
+    requires_env:
+    - VIKUNJA_URL
+    - VIKUNJA_USERNAME
+    - VIKUNJA_PASSWORD
+optional_integrations:
+  podcast:
+    desc: Generate AI podcast audio via Google NotebookLM (free, 3/day)
+    run: python skills/podcast/handler.py <login|generate|status> [args]
+    requires_auth: NOTEBOOKLM_STORAGE_STATE_B64 (base64 storage_state) or guided cookie login
+  google_calendar:
+    run: gog calendar <command> [flags]
+    requires_env: GOG_KEYRING_PASSWORD
+  google_gmail:
+    run: gog mail <command> [flags]
+    requires_env: GOG_KEYRING_PASSWORD
+  youtube_upload:
+    desc: 'Завантажити відео на YouTube-канал власника (до 256 ГБ, з назвою, описом, тегами) і скласти його в список
+      відтворення (створити список, додати відео). Відео — приватне: бачить лише власник у YouTube Studio, далі
+      доступ («за посиланням», «відкрите») він ставить сам.'
+    run: python3 skills/youtube_upload/handler.py <status|connect --account <email> [--code <код>]|upload <файл>
+      --title "…" [--description-file F] [--tags "a,b"] [--privacy private] [--playlist "Назва" --playlist-privacy
+      unlisted] [--dry-run]|video <id>|playlists|playlist-create --title "…" [--privacy unlisted]|playlist-add <video_id>
+      --playlist "Назва" [--create]>
+    requires_auth: окреме підключення YouTube (connect), Gmail/Календар воно не чіпає
+  gmail_purge:
+    desc: 'Остаточно видалити листи, які ВЖЕ лежать у кошику Gmail власника (тисячі за раз). Лише кошик: вхідні
+      й архів скіл не бачить. Перенести в кошик — звичайний gog gmail; цей скіл — лише «видалити назавжди».'
+    run: python3 skills/gmail_purge/handler.py <status|connect --account <email> [--code <код>]|purge (--query "<пошук
+      Gmail>"|--all) [--max N] [--apply]>
+    requires_auth: окреме підключення з повним доступом до пошти (connect); звичайний Gmail/Календар воно не чіпає
+  fathom:
+    desc: 'Fathom — записи зустрічей власника: список (назва, дата, тривалість, посилання) і САМ ВІДЕОФАЙЛ зустрічі
+      (mp4) — скачати або одразу надіслати в Telegram (до 2 ГБ, ~4 год відео). Підсумки й транскрипти — той самий
+      ключ, Fathom API.'
+    run: python3 skills/fathom/handler.py <status|connect|list [--days 14] [--query "назва"]|download <recording_id>
+      [--wait 1200]|send <recording_id> --chat <chat_id> [--caption "…"] [--dry-run]>
+    requires_setup: власний API-ключ Fathom власника (Fathom → Settings → API Access) — see skills/fathom/SETUP.md
+  readai:
+    desc: 'Read AI — зустрічі власника в його акаунті Read AI: список, конспекти (summary, action items), транскрипти,
+      через офіційний MCP-сервер Read AI (лише читання). Як Fathom, але для зустрічей, які записав Read AI.'
+    run: python3 skills/readai/handler.py <status|connect [--code "<що прислав власник>"]|tools|schema <tool>|call
+      <tool> '<json>'|disconnect>
+    requires_auth: вхід власника в його акаунт Read AI по кнопці (connect) — ключа чи токена в Read AI немає, його
+      не шукай
+  finmap:
+    desc: Personal finance via Finmap — balances, operations, spending-by-category, safe category tagging. READ-ONLY
+      on money (create/edit/delete are hard-blocked); only the pre-authorized category PATCH.
+    run: python skills/finmap/finmap_client.py <balance|operations|categories|categorize> [args]
+    requires_env: FINMAP_API_KEY
+    requires_setup: client provides their OWN Finmap API key — see skills/finmap/SETUP.md
+  monobank:
+    desc: Personal finance via the OFFICIAL Monobank API (api.monobank.ua, X-Token) — account balances + transactions
+      statement. READ-ONLY (the personal API has no write endpoints). No third-party service, nothing paid.
+    run: python skills/monobank/monobank_client.py <balance|statement> [--days N] [--account id] [--json]
+    requires_env: MONOBANK_TOKEN
+    requires_setup: client provides their OWN Monobank personal token — see skills/monobank/SETUP.md
+  ledger:
+    desc: КНИГА ОПЕРАЦІЙ — єдине джерело правди про гроші клієнта. Усі банки й імпортовані виписки нормалізуються
+      сюди. БУДЬ-ЯКА цифра, яку ти називаєш, береться звідси, а не з голови.
+    run: python skills/ledger/ledger.py <balance|tx|summary|cashflow|turnover|import|categorize|rule|transfers|export|accounts|profile|fx|status|init>
+      [args] [--json]
+  statement_import:
+    desc: Розбір банківської виписки — CSV, XLSX, XLS, PDF. Це ЄДИНИЙ шлях для банків без API (в Україні прямого
+      API до особистих рахунків нема ні в кого, крім monobank).
+    run: python skills/statement_import/parse.py <file> [--profile auto|privat24|privat24_business|oschad|sense|universal|mono|wise|binance|generic]
+      [--json]
+  privatbank:
+    desc: ПриватБанк Автоклієнт — рахунки ФОП і ТОВ (НЕ особисті картки фізосіб, їх Приват через API не дає). READ-ONLY.
+    run: python skills/privatbank/privatbank_client.py <balance|statement|sync> [--days N] [--json]
+    requires_env:
+    - PRIVAT_AUTOCLIENT_ID
+    - PRIVAT_AUTOCLIENT_TOKEN
+    requires_setup: клієнт створює доступ у «Приват24 для бізнесу» → Інтеграція (Автоклієнт) — see skills/privatbank/SETUP.md
+  binance:
+    desc: 'Binance — баланси, портфель, угоди, депозити/виводи. ТІЛЬКИ ЧИТАННЯ: ключ має бути без прав на торгівлю
+      й вивід.'
+    run: python skills/binance/binance_client.py <balance|check|trades|sync> [--json]
+    requires_env:
+    - BINANCE_API_KEY
+    - BINANCE_API_SECRET
+    requires_setup: клієнт створює API-ключ з УВІМКНЕНИМ лише «Enable Reading» — see skills/binance/SETUP.md
+  wise:
+    desc: Wise — мультивалютні рахунки. Виписка вимагає SCA-підпису, тому підключення на крок довше за monobank.
+    run: python skills/wise/wise_client.py <keygen|pubkey|balance|check|statement|sync> [--json]
+    requires_env:
+    - WISE_API_TOKEN
+    requires_setup: клієнт створює personal token І завантажує НАШ публічний ключ у Wise (Settings → API tokens
+      → Manage public keys) — see skills/wise/SETUP.md
+  fin_reports:
+    desc: 'Звіти з книги — Excel, PDF з кирилицею, графіки, жива Google-таблиця. Файл САМ не потрапляє клієнту:
+      надішли через tg_file_out.'
+    run: python skills/fin_reports/report.py <xlsx|pdf|chart|sheet|monthly> [args]
+  fin_monthly:
+    desc: 'МІСЯЧНИЙ ЗВІТ за одним фіксованим шаблоном: підсумок, ТОП-5 категорій витрат і доходів, порівняння з
+      попереднім місяцем, перекази собі окремо як переміщення, курс. PDF з діаграмою + Excel ідуть у чат самі.'
+    run: python skills/fin_reports/monthly.py [--date YYYY-MM] --send-to <chat_id>
+  fin_docs:
+    desc: Первинні документи ФОП — рахунок на оплату, акт виконаних робіт. Наскрізна нумерація, сума прописом українською.
+    run: python skills/fin_docs/doc.py <invoice|act|list|cancel|assets> [args] [--json]
+  fin_tax:
+    desc: 'Податки ФОП/ТОВ — розрахунок, ліміти доходу, строки. Ставки НЕ захардкоджені: беруться з мережі й кешуються.'
+    run: python skills/fin_tax/tax.py <rates|refresh|calc|limits|deadlines|set> [args] [--json]
+  tg_file_out:
+    desc: Надіслати файл або картинку клієнту в Telegram — звіт, графік, рахунок. Без цього кроку створений файл
+      лишається на диску.
+    run: python skills/tg_file_out/handler.py <chat_id> <path> [--caption "..."] [--as-document]
+    requires_env: TELEGRAM_BOT_TOKEN
+  whoop:
+    desc: WHOOP wearable — Recovery, HRV, Sleep, Strain, Workouts + morning/evening briefings.
+    run: python skills/whoop/briefing.py <morning|evening>  ·  python skills/whoop/whoop_auth.py <status --probe|login-url|exchange
+      <url>|refresh>
+    requires_setup: client creates their OWN free WHOOP developer app — see skills/whoop/SETUP.md
+  garmin:
+    desc: Garmin Connect wearable — Body Battery, resting HR, sleep, stress, steps, calories, intensity minutes
+      + morning/evening briefings.
+    run: python skills/garmin/briefing.py <morning|evening>  ·  python skills/garmin/garmin_auth.py <login <email>|status>
+    requires_setup: client provides their OWN Garmin Connect login (email+password) — see skills/garmin/SETUP.md
+  google_fit:
+    desc: Google Fit / Google Health — steps, heart rate, sleep, calories, distance, active minutes, weight (READ-ONLY).
+      Auto-refresh OAuth.
+    run: python skills/google_fit/briefing.py <morning|evening>  ·  python skills/google_fit/google_fit_auth.py
+      <url|exchange <code>|status|refresh>
+    requires_setup: connect the user's Google account (reuses the server Google OAuth client, no key to enter) —
+      see skills/google_fit/SETUP.md
+  google_docs:
+    desc: Google Docs і Google Форми (анкети, опитування, реєстрації) — створюєш сам через gog, не віддаєш власнику
+      скрипт. Команди форм — skills/google_docs/prompt.md «Google Forms».
+    run: gog docs <command> [flags]   |   gog forms create|add-question|get|responses list …
+    requires_env: GOG_KEYRING_PASSWORD
+  google_sheets:
+    run: gog sheets <command> [flags]
+    requires_env: GOG_KEYRING_PASSWORD
+  google_drive:
+    desc: Google Диск власника — знайти, зберегти (зокрема файли з Telegram), завантажити й надіслати, папки, поділитися,
+      у кошик.
+    run: gog drive <search|ls|get|upload|download|mkdir|move|rename|share|delete|url> [args]
+    requires_env: GOG_KEYRING_PASSWORD
+  ga4:
+    desc: 'Google Analytics 4 — аналітика сайту клієнта: канали трафіку, поведінка на сторінках, демографія. Читання
+      через Data API v1beta.'
+    run: python skills/ga4/ga4_client.py <status|report|demographics|channels|behaviour> [--days N] [--json]
+    requires_setup: 'власник property додає НАШ service account як Viewer — see skills/ga4/SETUP.md. gog тут не
+      працює НІКОЛИ: у нього немає сервісу analytics, тому токен gog фізично не може нести analytics.readonly'
+  google_ads:
+    desc: Google Ads — витрати й результати реклами клієнта за період, по днях, по кампаніях. Лише читання. Дані
+      — з GA4 (якщо Ads звʼязаний) або з таблиці, яку пише скрипт у кабінеті Ads; developer token не потрібен.
+    run: python skills/google_ads/ads_client.py <status|use-ga4|script|use-sheet|spend|campaigns|accounts|use|query>
+      [args]
+    requires_setup: 'Google клієнта підключено (одне підключення, у ньому analytics і sheets) + обране джерело:
+      use-ga4 або скрипт→use-sheet. See skills/google_ads/SETUP.md'
+  nova_poshta:
+    desc: 'Нова пошта через ОФІЦІЙНИЙ API ключем клієнта: створити ТТН на відділення/поштомат (контроль оплати або
+      передоплата), порахувати доставку по Україні і МІЖНАРОДНУ (Nova Post, напр. Чехія/Польща), відстежити, список
+      ТТН зі статусами, видалити не здану, переадресація, PDF-етикетка.'
+    run: python skills/nova_poshta/np_client.py <status|learn|city|warehouses|price|create|track|list|delete|redirect-check|redirect|label|intl-price|intl-divisions>
+      [args]
+    requires_env: NOVA_POSHTA_API_KEY
+    requires_setup: ключ клієнта в .env кладе оператор; після нього — learn (звички відправника з його ж ТТН). See
+      skills/nova_poshta/SETUP.md
+  tg_business:
+    desc: 'Секретар у Telegram для бізнесу: стан підключення до акаунта власника, бізнес-чати, хто заглушений, режим
+      (усім / лише дозволеним). Самі повідомлення клієнтів приходять тегом з business_connection_id, відповідаєш
+      звичайним reply з тим самим id.'
+    run: python skills/tg_business/handler.py <status|chats|find|history|mode|mute|unmute|allow|disallow> [args]
+    requires_setup: Business Mode бота в BotFather (команда) + власник підключає бота в Telegram для бізнесу → Чат-боти
+      з дозволом відповідати. See skills/tg_business/SETUP.md
+  notion:
+    desc: 'Notion — робочий простір клієнта: сторінки, бази, пошук, коментарі (read+write через офіційний Notion
+      API)'
+    run: python skills/notion/notion_client.py <status|search|read|append|create|db|rows|add-row|comment> [args]
+    requires_setup: клієнт створює ВЛАСНИЙ internal connection у своєму workspace — see skills/notion/SETUP.md
+  miro:
+    desc: 'Miro — дошки клієнта: робоча область одним викликом (блоки-фрейми зі стікерами), стікери, фігури, картки,
+      стрілки, запрошення (офіційний Miro REST API v2)'
+    run: python3 skills/miro/miro_client.py <status|save-token|boards|create-board|board|items|frame|sticky|shape|text|card|connect|move|delete|share|layout>
+      [args]
+    requires_setup: клієнт створює ВЛАСНИЙ застосунок у своєму Miro (Settings → Your apps) і дає токен — see skills/miro/SETUP.md
+  ticktick:
+    desc: TickTick — задачі/списки/чек-листи/дедлайни/пріоритети (read+write через TickTick Open API)
+    run: python skills/ticktick/ticktick_client.py <projects|tasks|create|update|complete|delete> [args]
+    requires_env:
+    - TICKTICK_CLIENT_ID
+    - TICKTICK_CLIENT_SECRET
+    requires_setup: клієнт підключає СВІЙ TickTick (OAuth copy-code) — see skills/ticktick/SETUP.md
+  stripe:
+    desc: Stripe — моніторинг ВЛАСНОГО Stripe клієнта (платежі/підписки/баланс/рахунки) + refund/cancel (confirm-gated)
+    run: python skills/stripe/stripe_client.py <balance|payments|subscriptions|invoices|refund|cancel> [args]
+    requires_env:
+    - STRIPE_API_KEY
+    requires_setup: клієнт дає СВІЙ Stripe Restricted key (rk_live) — see skills/stripe/SETUP.md
+  sembly:
+    desc: Sembly — транскрипти/нотатки/таски зустрічей через hosted MCP-сервер Sembly (read-only, акаунт клієнта)
+    run: python skills/sembly/sembly_connect.py <connect <token> [--region us|eu]|status|disconnect>
+    requires_setup: клієнт створює read-only MCP-токен у Sembly (My Automations → MCP) — see skills/sembly/SETUP.md
+  meta_ads:
+    desc: Meta Ads — реклама Facebook/Instagram клієнта через ОФІЦІЙНИЙ Meta Ads MCP-конектор (статистика завжди;
+      запис — лише в режимі read-write і з підтвердженням; без фінансових/білінг-операцій)
+    run: python skills/meta_ads/meta_ads_connect.py <wire [--read-only]|auth-begin|auth-complete <url>|status|disconnect>
+    requires_setup: клієнт проходить Meta Business OAuth ПРЯМО В TELEGRAM (агент шле лінк → клієнт обирає рекламні
+      акаунти + сторінки і рівень доступу за MODE= зі status → надсилає назад адресу) — see skills/meta_ads/SETUP.md
+  higgsfield:
+    desc: Higgsfield — відео і зображення в АКАУНТІ ВЛАСНИКА (Seedance 2.5, Kling 3.0, Veo 3.1, GPT Image 2.5, Nano
+      Banana); кожна генерація списує ЙОГО кредити Higgsfield. Коли власник просить відео, оживити фото, змонтувати/продовжити/переформатувати
+      ролик або зображення саме в Higgsfield.
+    run: python skills/higgsfield/handler.py <status|auth-begin|auth-complete|models|params|workflows|cost|make|get|spent>
+      [args]
+    requires_setup: власник входить у СВІЙ акаунт Higgsfield прямо в Telegram (лінк → вхід → надсилає назад адресу
+      сторінки) — see skills/higgsfield/SETUP.md
+  chat_export:
+    desc: Переписка з WhatsApp цілком — власник робить «Експортувати чат» з медіафайлами і надсилає тобі .zip (або
+      посилання), скіл розбирає весь чат і розшифровує ВСІ голосові в один transcript.md. Коли власник просить прочитати
+      чи проаналізувати його листування у WhatsApp (домовленості, претензії, чек-лист) — а не пересилати скріни
+      й голосові по одному.
+    run: python skills/chat_export/handler.py ingest <шлях до .zip/.txt/теки | посилання Google Drive/Dropbox> [--name
+      "Імʼя"] [--lang uk|ru|en|auto] [--no-voice] [--max-voice N]  ·  list
+  zoom:
+    desc: Zoom — створити/керувати зустрічами на ВЛАСНОМУ Zoom клієнта (Server-to-Server OAuth) і додати посилання
+      в календар
+    run: python3 skills/zoom/zoom_client.py <status|connect|create|list|get|delete> [args]
+    requires_setup: власник створює Server-to-Server OAuth app у своєму Zoom і надсилає Account ID, Client ID, Client
+      Secret — see skills/zoom/SETUP.md
+  linkedin:
+    desc: LinkedIn (POST-ONLY) — публікувати дописи на профілі (OAuth w_member_social). Без DM/стрічки/контактів
+      (LinkedIn partner-only)
+    run: python skills/linkedin/linkedin_client.py <post|whoami> [args]  ·  linkedin_auth.py <url|exchange|refresh|status>
+    requires_env:
+    - LINKEDIN_CLIENT_ID
+    - LINKEDIN_CLIENT_SECRET
+    requires_setup: член підключає свій LinkedIn (OAuth copy-code) — see skills/linkedin/SETUP.md
+  passwords:
+    desc: Реєстр паролів — Bitwarden custodian (зберігає/генерує/ротує). Паролі НІКОЛИ не друкуються в чат/логи
+    run: python skills/passwords/password_manager.py <list|get|add|rotate> [args]
+    requires_env:
+    - BW_CLIENTID
+    - BW_CLIENTSECRET
+    - BW_PASSWORD
+    requires_setup: Bitwarden API key + майстер-пароль (окремий акаунт) + `bw` CLI встановлений — see skills/passwords/SETUP.md
+  bitrix_tasks:
+    run: python skills/bitrix_tasks/handler.py <list|create|complete> [args]
+    requires_env: BITRIX_WEBHOOK_URL
+  phone_call:
+    desc: 'Дзвінки асистента з номера агента. Перш ніж обіцяти дзвінок — `python skills/phone_call/handler.py check`
+      (⛔ = не підключено, не обіцяй). Питання про дзвінки («ти дзвонила?», «хто дзвонив», «що було в розмові») —
+      СПЕРШУ `python skills/phone_call/handler.py history`: на номері бувають дзвінки, яких ця сесія не запускала
+      (команда, власник, вхідні). Не кажи «не дзвонила / не знаю», доки не виконала history.'
+    run: python skills/phone_call/handler.py <phone_number> "<task>" [--lang uk|ru|en|sk|de|es] [--ivr] [--greeting
+      "<перший рядок>"] [--wait]   |   history [N] [--full]   |   check
+    requires_env:
+    - VAPI_API_KEY
+    - VAPI_PHONE_NUMBER_ID
+    - VAPI_ASSISTANT_ID
+  instagram:
+    desc: Instagram DMs, comments, content publishing via Meta Graph API
+    run: 'MCP tools: instagram_* (15 tools via social-media MCP server)'
+    requires_auth: OAuth — instagram_get_auth_url → browser → instagram_exchange_code(code)
+  facebook:
+    desc: Facebook Business Page — пости, редагування, видалення, коментарі, Messenger
+    run: 'MCP tools: facebook_* (17 tools via social-media MCP server)'
+    requires_auth: Facebook Login — facebook_get_auth_url → власник дає доступ → facebook_exchange_code(code)
+    requires_setup: власника додати роллю в Meta-застосунок; Instagram має бути прив'язаний до сторінки — see skills/instagram/FACEBOOK_SETUP.md
+  threads:
+    desc: Threads (Meta) — posts, replies, comments (beta)
+    run: 'MCP tools: threads_* (6 tools via social-media MCP server)'
+    requires_auth: OAuth — threads_get_auth_url → browser → threads_exchange_code(code)
+  tiktok:
+    desc: TikTok — публікація відео/рілсів. Auto-refresh токена (живе 24h), sandbox-aware privacy.
+    run: 'MCP tools: tiktok_* (3 tools via social-media MCP server)'
+    requires_auth: OAuth — tiktok_get_auth_url → browser → tiktok_exchange_code(code)
+    requires_setup: системний app на <OAUTH_REDIRECT_HOST> (TIKTOK_CLIENT_KEY/SECRET) — see skills/instagram/TIKTOK_SETUP.md

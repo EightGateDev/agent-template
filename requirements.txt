@@ -1,14 +1,56 @@
+# Базові (потрібні майже всім скілам)
 python-dotenv>=1.0.0
 httpx>=0.27.0
+requests>=2.31.0
 
-# tg_voice_input
+# tg_voice_input, reel (Whisper через Groq)
 groq>=0.8.0
 
 # tg_file_reader
 pypdf>=4.0.0
 python-docx>=1.0.0
 
-# Google skills (google_calendar, google_gmail, google_docs, google_sheets)
-# Uncomment when needed:
-# google-api-python-client>=2.100.0
-# google-auth>=2.20.0
+# tg_big_file (Telethon, великі файли з Telegram) — скіл має і власний requirements.txt
+Telethon==1.45.0
+cryptg==0.5.2
+
+# podcast (NotebookLM)
+notebooklm-py>=0.1.0
+
+# garmin
+garth>=0.4.0
+
+# reel (завантаження відео з інших платформ)
+yt-dlp
+
+# instagram (MCP-канал у skills/instagram/channel; Python-частина)
+mcp>=1.0.0,<2
+
+# Google API напряму (сервісний акаунт): google_docs / google_sheets / google_gmail хендлери
+google-api-python-client>=2.100.0
+google-auth>=2.20.0
+
+# wise (підпис SCA), ga4 (JWT сервісного акаунта)
+cryptography>=42.0.0
+
+# nanobanana (стиснення референсних фото)
+pillow>=10.0.0
+
+# meet_voice (WebSocket до agentcall)
+websockets>=12.0
+
+# Фінансові скіли: statement_import, fin_reports (можна не ставити, якщо вони не потрібні)
+openpyxl>=3.1.5
+xlrd>=2.0.1
+pdfplumber>=0.11.4
+reportlab>=4.2.0
+matplotlib>=3.9.0
+
+# skills_index_brief.py (короткий індекс скілів, перегенерує mcp_watchdog)
+pyyaml>=6
+
+# tg_file_reader: швидший розбір PDF, якщо встановлено (необов'язково)
+# pymupdf>=1.24
+
+# Тести (необов'язково)
+# pytest>=8

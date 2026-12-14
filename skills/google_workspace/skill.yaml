@@ -1,0 +1,17 @@
+name: google_workspace
+description: Робочий посібник Google-агента — пошта, таблиці, календар, справи й Диск через gog
+
+run: "конвенція без коду — протокол у skills/google_workspace/SKILL.md"
+requires_auth: "одне Google-підключення з сервісами gmail,calendar,docs,sheets,drive,tasks (skills/google_calendar/SETUP.md)"
+
+key_operations:
+  - "розбір пошти: що важливе, звіт, ранкова рутина"
+  - "прибрати пошту: архів, мітки, кошик — після «так» на список"
+  - "чернетки й листи стилем власника (persona/email_style.md)"
+  - "таблиці: знайти, прочитати, дописати, звірити, створити"
+  - "календар: події, запрошення, вільний час, конфлікти"
+  - "Google Tasks: справи й нотатки власника"
+  - "Диск: зберегти файл із Telegram, знайти, поділитися, надіслати власнику"
+
+notes: |
+  Потрібен `gog` з підключеним Google-акаунтом власника (skills/google_calendar/SETUP.md).

@@ -1,0 +1,3 @@
+# Installed into the agent venv: /opt/<slug>/.venv/bin/pip install -r skills/tg_big_file/requirements.txt
+Telethon==1.45.0
+cryptg==0.5.2

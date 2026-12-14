@@ -1,0 +1,16 @@
+[Unit]
+Description={{AGENT_NAME}} ledger sync — hourly
+
+[Timer]
+# Hourly, not tighter: monobank allows one request per minute per endpoint, and the statement
+# window is 31 days — nothing is gained by asking more often, and a tight loop just burns the
+# limit the agent needs when you actually ask a question.
+OnBootSec=3min
+OnUnitActiveSec=1h
+# Spread the load: avoids every timer firing at :00.
+RandomizedDelaySec=5min
+AccuracySec=1min
+Unit={{AGENT_NAME}}-ledger-sync.service
+
+[Install]
+WantedBy=timers.target

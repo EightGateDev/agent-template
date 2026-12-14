@@ -1,0 +1,40 @@
+# ── Secrets — MUST never reach the agent's git backup repo ───────────────────
+# Robust: catch .env, .env.local, .env.pre-*-bak, foo.env, etc.
+.env
+.env.*
+*.env
+*.bak
+*-bak
+!.env.example
+# Claude / OAuth / channel credentials
+.claude.json
+.credentials.json
+.claude/.credentials.json
+**/credentials.json
+tokens.json
+**/tokens.json
+
+# ── Build / runtime junk ─────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+backups/mempalace/
+backups/*.json
+.claude_session_id
+heartbeat.json
+node_modules/
+.next/
+# headless Chrome of skills/agent_browser (~400 MB per agent HOME)
+.agent-browser/
+
+# ── Runtime data and logs ────────────────────────────────────────────────────
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+*.jsonl
+data/
+logs/
+# Unix socket of the optional absolute-guard daemon
+guard/guard.sock

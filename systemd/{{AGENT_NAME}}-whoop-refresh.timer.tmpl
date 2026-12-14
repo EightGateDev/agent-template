@@ -1,0 +1,21 @@
+[Unit]
+Description={{AGENT_NAME}} WHOOP token health + keepalive — hourly
+
+[Timer]
+# Hourly, and it does not rotate on sight. Data fetches refresh on demand; this
+# timer only rotates once the chain has been idle for KEEPALIVE_AFTER_H, and
+# otherwise just records health.
+#
+# Rotation is where grants die — WHOOP has no grace period, and a gateway 502 that
+# eats the response burns the grant. Rotating as rarely as possible keeps the grant alive.
+OnBootSec=2min
+OnCalendar=hourly
+# Spread the load: avoids every timer firing at :00.
+RandomizedDelaySec=300
+# Catch up after downtime, so a box that was off does not wait out the next window
+# with an already-stale chain.
+Persistent=true
+Unit={{AGENT_NAME}}-whoop-refresh.service
+
+[Install]
+WantedBy=timers.target

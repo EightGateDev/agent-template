@@ -1,0 +1,12 @@
+[Unit]
+Description={{AGENT_NAME}} memory guard — kills a runaway agent script that throttles the whole session
+
+[Service]
+Type=oneshot
+User={{AGENT_USER}}
+Group={{AGENT_USER}}
+WorkingDirectory=/opt/{{AGENT_NAME}}
+Environment=AGENT_DIR=/opt/{{AGENT_NAME}}
+EnvironmentFile=/opt/{{AGENT_NAME}}/.env
+# MEM_GUARD in .env: dry (default, only logs) | kill | off
+ExecStart=/usr/bin/python3 /opt/{{AGENT_NAME}}/scripts/mem_guard.py watch

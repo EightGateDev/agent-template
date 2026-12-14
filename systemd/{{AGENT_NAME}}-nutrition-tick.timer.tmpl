@@ -1,0 +1,11 @@
+[Unit]
+Description={{AGENT_NAME}} nutritionist schedule — every 5 min (optional, owner enables)
+
+[Timer]
+OnBootSec=180s
+OnUnitActiveSec=300s
+AccuracySec=15s
+Unit={{AGENT_NAME}}-nutrition-tick.service
+
+[Install]
+WantedBy=timers.target

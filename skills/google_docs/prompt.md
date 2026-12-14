@@ -65,6 +65,27 @@ gog drive search "name contains 'report'" --type document
 gog drive search "modifiedTime > '2026-04-01'" --type document
 ```
 
+## Google Forms (опитування, анкети, реєстрації)
+
+Форму створюєш сам — не віддавай власнику скрипт, щоб він запускав його. Той самий вхід Google, що й для Docs.
+
+```bash
+gog forms create --title "Анкета для партнерів" --description "Коротко, навіщо форма" -a EMAIL --json   # → formId, responderUri
+gog forms add-question <formId> --title "Ваше ім'я" --type text --required -a EMAIL
+gog forms add-question <formId> --title "Чим можете допомогти?" --type checkbox -o "Волонтерство" -o "Фінанси" -o "Інше" -a EMAIL
+gog forms add-question <formId> --title "Місто" --type dropdown -o "Київ" -o "Львів" -a EMAIL
+gog forms add-question <formId> --title "Оцініть" --type scale --scale-low 1 --scale-high 5 -a EMAIL
+gog forms get <formId> -a EMAIL --json              # перевірити питання; responderUri — посилання для людей
+gog forms responses list <formId> -a EMAIL --json   # відповіді
+gog forms update <formId> --title "…" --description "…" -a EMAIL
+gog forms delete-question <formId> <index> -a EMAIL   ·   move-question <formId> <old> <new>
+```
+Типи питань: `text` · `paragraph` · `radio` · `checkbox` · `dropdown` · `scale` · `date` · `time`.
+Після створення: `forms get`, звір питання з тим, що просив власник, і дай йому `responderUri` (заповнювати) і
+посилання на редагування `https://docs.google.com/forms/d/<formId>/edit`.
+Помилка про права (`insufficient` / `scope`) — у входу Google немає доступу до Форм: скажи власнику, що треба
+один раз перепідключити Google з сервісом `forms` (`SETUP.md`, розділ C). Сам скрипт замість форми не пропонуй.
+
 ## Best practices
 
 - **Always fetch fresh state.** Docs is a live data source — read before editing.

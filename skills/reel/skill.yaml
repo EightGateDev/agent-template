@@ -1,0 +1,16 @@
+name: reel
+description: Download audio from a PUBLIC short video (Instagram Reel / TikTok / YouTube Short / FB / X) and transcribe it to text. Bypasses the "IG shows reels only after login" wall for public content — no IG session needed.
+run: "python skills/reel/handler.py <analyze|download|transcribe> [args]"
+requires_env:
+  - GROQ_API_KEY    # transcription via Groq Whisper (same key as tg_voice_input)
+deps:
+  - yt-dlp          # pip install yt-dlp  (required)
+  - ffmpeg          # optional — for mp3 re-encode; native audio (m4a/webm) used if absent
+usage:
+  - 'python skills/reel/handler.py analyze "https://www.instagram.com/reel/XXXX/" --lang uk'
+  - 'python skills/reel/handler.py download "https://www.tiktok.com/@user/video/123"'
+  - 'python skills/reel/handler.py transcribe "/tmp/reel.mp3" --lang uk'
+notes: |
+  analyze = download audio + transcribe in one call → JSON {audio_path, metadata, transcript}.
+  Public + "login-walled but accessible" reels work. Private/subscriber-only → cannot download.
+  No API key needed for the download itself; GROQ_API_KEY only for the transcription step.

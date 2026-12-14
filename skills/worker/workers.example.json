@@ -1,0 +1,22 @@
+{
+  "_comment": "Фонові виконавці (skills/worker/worker_loop.py). Черга — задачі Vikunja з лейблом worker:<імʼя>. Свій HOME у кожного (setup_home.py). Збій → одноразова задача АГЕНТУ (він і лагодить); власнику в Telegram іде лише ескалація — див. alert_policy.",
+  "alert_chat": "",
+  "_alert_chat": "Telegram chat_id для алертів; порожньо = TELEGRAM_OWNER_ID з .env.",
+  "workers": {
+    "writer": {
+      "home": "/opt/my-agent-writer",
+      "timeout": 3000,
+      "max_turns": 120,
+      "intro": "Ти — фоновий виконавець «writer» агента. Роль і правила — у твоєму ~/.claude/CLAUDE.md.",
+      "_max_turns_why": "Стеля ходів лише страхує від зациклення; реальна межа — timeout."
+    },
+    "reports": {
+      "home": "/opt/my-agent-reports",
+      "timeout": 3600,
+      "max_turns": 120,
+      "intro": "Ти — фоновий виконавець «reports» агента. Роль і правила — у твоєму ~/.claude/CLAUDE.md."
+    }
+  },
+  "alert_policy": "escalate",
+  "_alert_policy": "escalate (типово) — власнику в Telegram лише коли та сама задача впала вдруге або задачу агенту не вдалось створити; always — кричати щоразу; never — тільки задача агенту."
+}

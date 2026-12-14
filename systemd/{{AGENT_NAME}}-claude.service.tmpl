@@ -1,0 +1,36 @@
+[Unit]
+Description={{AGENT_NAME}} Claude Code agent
+After=network.target
+Wants=network.target
+
+[Service]
+Type=forking
+User={{AGENT_USER}}
+Group={{AGENT_USER}}
+WorkingDirectory=/opt/{{AGENT_NAME}}
+EnvironmentFile=/opt/{{AGENT_NAME}}/.env
+ExecStart=/bin/bash /opt/{{AGENT_NAME}}/start.sh
+Restart=on-failure
+RestartSec=30s
+# KillMode=process keeps the tmux session alive across a unit restart — start.sh relies on it
+# (the unit's ExecStart spawns `tmux new-session` and exits). Do not switch this to
+# control-group without reworking start.sh: it would kill the session out from under the agent.
+KillMode=process
+
+# ── Runaway containment ───────────────────────────────────────────────────────
+# A headless browser that does not fit in a small box can be OOM-killed at startup and respawned
+# by its launcher in a loop. With KillMode=process the orphans survive unit restarts and pile up
+# inside this cgroup until the machine can no longer fork (ssh accepts TCP but cannot start a
+# session, even a reboot cannot be executed).
+#
+# TasksMax caps that at the cgroup instead of at the machine: a heavy agent (many MCP servers,
+# large context) peaks around 130 tasks, a typical one ~20, so 600 leaves several times of
+# headroom while stopping a runaway far below fork starvation. The box stays reachable.
+TasksMax=600
+# Last-resort ceiling so a memory runaway triggers a cgroup OOM inside the unit rather than
+# letting the kernel pick a victim system-wide (which is how sshd can die). Percentage is of
+# physical RAM, so this travels across box sizes.
+MemoryMax=85%
+
+[Install]
+WantedBy=multi-user.target

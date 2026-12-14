@@ -4,57 +4,97 @@
 
 SESSION="{{AGENT_NAME}}"
 AGENT_DIR="/opt/{{AGENT_NAME}}"
-export PATH="$HOME/.bun/bin:$PATH"
+_TZ_DEFAULT="{{AGENT_TIMEZONE}}"
+# .venv FIRST: the agent runs its skills via bare `python`/`python3`, and per-agent deps
+# (groq, yt-dlp, pypdf, mcp, …) live in $AGENT_DIR/.venv (requirements.txt). Without .venv on PATH
+# those resolve to the system python3, which only carries apt packages — a skill needing an extra
+# dep then fails at import. .venv also gives a real `python` (many images ship only python3).
+export PATH="$AGENT_DIR/.venv/bin:$HOME/.bun/bin:/usr/local/bin:$PATH"
 
-# Source agent env so the Telegram plugin extension gets
-# DASHBOARD_WEBHOOK_URL, DASHBOARD_AGENT_TOKEN, AGENT_ID, MEMEPALACE_URL
+# Source agent env so the Telegram plugin extension gets TELEGRAM_BOT_TOKEN,
+# MEMEPALACE_URL, MEMPALACE_DB and the rest of the agent's settings
 [[ -f "$AGENT_DIR/.env" ]] && set -a && source "$AGENT_DIR/.env" && set +a
+
+# Owner-timezone process clock (a server usually runs UTC). If .env lacks TZ, derive it from
+# AGENT_TIMEZONE so the model + hooks see the owner's local time, never UTC.
+export TZ="${TZ:-${AGENT_TIMEZONE:-$_TZ_DEFAULT}}"
 
 mkdir -p "$AGENT_DIR/logs"
 
 if [ -n "$TMUX" ]; then
   cd "$AGENT_DIR"
 
-  # Start local MemPalace HTTP server (port 7766) if not already running
-  if ! curl -s http://localhost:7766/health >/dev/null 2>&1; then
+  # Start local MemPalace HTTP server if not already running. The port is PER-AGENT
+  # (MEMPALACE_PORT in .env, default 7766): if several agents share one machine, each needs its
+  # own port AND its own MEMPALACE_DB — otherwise the second agent sees a healthy server on the
+  # default port, never starts its own, and reads the neighbour's messages. MEMPALACE_PORT /
+  # MEMPALACE_DB reach the child via the `set -a` source of .env above.
+  MP_PORT="${MEMPALACE_PORT:-7766}"
+  if ! curl -s "http://localhost:$MP_PORT/health" >/dev/null 2>&1; then
     nohup "$AGENT_DIR/.venv/bin/python3" "$AGENT_DIR/mempalace_server.py" \
       >> "$AGENT_DIR/logs/mempalace.log" 2>&1 &
-    echo "[$(date)] MemPalace server started"
+    echo "[$(date)] MemPalace server started on :$MP_PORT"
   fi
 
-  # ── Vikunja task manager (dev agents only, port 3456) ─────────────────────
+  # ── Vikunja task manager (optional, VIKUNJA_ENABLED=true) ──────────────────
   if [ "${VIKUNJA_ENABLED:-false}" = "true" ]; then
+    # Per-agent listen port (VIKUNJA_PORT in .env, default 3456). If 3456 is already taken and no
+    # explicit port is set, derive a stable one from the Linux UID (survives restarts).
+    VIKUNJA_PORT="${VIKUNJA_PORT:-3456}"
+    if [ "$VIKUNJA_PORT" = "3456" ] && ss -ltnH 2>/dev/null | awk '{print $4}' | grep -qE '[:.]3456$'; then
+      VIKUNJA_PORT=$((20000 + $(id -u) % 20000))
+    fi
+    export VIKUNJA_PORT
     VIKUNJA_BIN="$AGENT_DIR/bin/vikunja"
     mkdir -p "$AGENT_DIR/bin" "$AGENT_DIR/vikunja-data"
-    # Download binary on first run (Vikunja ships as -full.zip, not bare binary)
-    if [ ! -f "$VIKUNJA_BIN" ]; then
+    # Download on first run — the release ships ONLY as -full.zip (no bare binary):
+    # download the linux-amd64-full.zip, unzip, extract the largest file (the binary).
+    #
+    # The asset name MUST be anchored to `vikunja-`: the same release also carries a companion CLI
+    # (`<other>-vX.Y.Z-linux-amd64-full.zip`) that can sort before it in the asset list, and an
+    # unanchored glob plus `head -1` would install the CLI as bin/vikunja — it prints its help and
+    # exits, no server ever listens, and the Vikunja MCP dies on "Missing … apiUrl, apiToken".
+    # Ask the binary who it is instead of whether the file exists: a wrong one used to be
+    # permanent, because `[ ! -f ]` was satisfied by the very file that was breaking things.
+    if ! "$VIKUNJA_BIN" version 2>/dev/null | grep -qi 'Vikunja api version'; then
       echo "[$(date)] Downloading Vikunja..."
       _VK_URL=$(curl -s https://api.github.com/repos/go-vikunja/vikunja/releases/latest \
-        | grep -oE '"browser_download_url": *"[^"]*linux-amd64-full\.zip"' \
-        | grep -oE 'https[^"]+' | head -1)
+        | grep -o '"browser_download_url": *"[^"]*/vikunja-[^"]*linux-amd64-full\.zip"' \
+        | grep -o 'https[^"]*' | head -1)
       if [ -n "$_VK_URL" ]; then
         _VK_TMP=$(mktemp -d)
         curl -fsSL "$_VK_URL" -o "$_VK_TMP/vk.zip" \
           && (cd "$_VK_TMP" && unzip -oq vk.zip) \
-          && _VK_BIN=$(find "$_VK_TMP" -maxdepth 2 -type f ! -iname '*.zip' \
-               -printf '%s\t%p\n' 2>/dev/null | sort -rn | head -1 | cut -f2-) \
-          && mv "$_VK_BIN" "$VIKUNJA_BIN" && chmod +x "$VIKUNJA_BIN" \
+          && _VK_F=$(find "$_VK_TMP" -maxdepth 2 -type f ! -iname '*.zip' ! -iname '*.sha256' -printf '%s\t%p\n' | sort -rn | head -1 | cut -f2-) \
+          && [ -n "$_VK_F" ] && chmod +x "$_VK_F" \
+          && "$_VK_F" version 2>&1 | grep -qi 'Vikunja api version' \
+          && mv "$_VK_F" "$VIKUNJA_BIN" && chmod +x "$VIKUNJA_BIN" \
           && echo "[$(date)] Vikunja downloaded"
         rm -rf "$_VK_TMP"
       else
         echo "[$(date)] Vikunja download URL not found — skipping"
       fi
     fi
+    # JWT secret: VIKUNJA_JWTSECRET from .env, else a random one generated once and kept next to
+    # the data (a guessable default would let anyone who can reach the port forge a login).
+    if [ -z "${VIKUNJA_JWTSECRET:-}" ]; then
+      _VK_SECRET_FILE="$AGENT_DIR/vikunja-data/.jwtsecret"
+      if [ ! -s "$_VK_SECRET_FILE" ]; then
+        ( umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$_VK_SECRET_FILE" )
+      fi
+      VIKUNJA_JWTSECRET=$(cat "$_VK_SECRET_FILE")
+    fi
     # Start if binary exists and Vikunja not yet running
-    if [ -f "$VIKUNJA_BIN" ] && ! curl -s http://localhost:3456/api/v1/info >/dev/null 2>&1; then
-      VIKUNJA_SERVICE_PUBLICURL=http://localhost:3456 \
+    if [ -f "$VIKUNJA_BIN" ] && ! curl -s "http://localhost:${VIKUNJA_PORT}/api/v1/info" >/dev/null 2>&1; then
+      VIKUNJA_SERVICE_INTERFACE="127.0.0.1:${VIKUNJA_PORT}" \
+      VIKUNJA_SERVICE_PUBLICURL="http://localhost:${VIKUNJA_PORT}" \
       VIKUNJA_DATABASE_PATH="$AGENT_DIR/vikunja-data/vikunja.db" \
-      VIKUNJA_SERVICE_SECRET="${VIKUNJA_JWTSECRET:-vikunja_$(hostname)_secret}" \
+      VIKUNJA_SERVICE_JWTSECRET="$VIKUNJA_JWTSECRET" \
       VIKUNJA_SERVICE_ENABLEREGISTRATION=true \
       VIKUNJA_LOG_LEVEL=WARNING \
       nohup "$VIKUNJA_BIN" >> "$AGENT_DIR/logs/vikunja.log" 2>&1 &
       sleep 3
-      echo "[$(date)] Vikunja started on localhost:3456"
+      echo "[$(date)] Vikunja started on localhost:${VIKUNJA_PORT}"
     fi
     # First-time init (idempotent — exits immediately if already configured)
     AGENT_DIR="$AGENT_DIR" python3 "$AGENT_DIR/skills/vikunja/setup_vikunja.py" 2>/dev/null || true
@@ -68,24 +108,39 @@ if [ -n "$TMUX" ]; then
 
   # Instagram channel flag — added only when INSTAGRAM_ENABLED=true
   IG_FLAGS=""
+  CHANNEL_FLAGS="--channels plugin:telegram@claude-plugins-official"
   if [ "${INSTAGRAM_ENABLED:-false}" = "true" ]; then
     IG_FLAGS="--dangerously-load-development-channels plugin:instagram-dm@local"
   fi
 
   while true; do
     # Kill orphaned plugin bun processes (Telegram + Instagram channel) from previous crashes.
-    # Without this, each crash leaves ~115MB bun process alive; after a few
-    # restarts the VPS OOM-kills Claude before it can fully start.
-    pkill -9 -f "bun server.ts" 2>/dev/null || true
-    pkill -9 -f "skills/instagram/channel" 2>/dev/null || true
+    # Without this, each crash leaves a ~115MB bun process alive; after a few restarts the box
+    # OOM-kills Claude before it can fully start.
+    #
+    # SCOPED TO THIS AGENT. `pkill -f "bun server.ts"` matches on the command line across every
+    # process the user owns, so on a machine running two agents under one user, each respawn would
+    # SIGKILL the OTHER agent's Telegram poller — and nothing would look wrong from the victim's
+    # side. Match on the process's cwd instead, which is always inside its own AGENT_DIR.
+    _reap() {
+      for _p in $(pgrep -f "$1" 2>/dev/null); do
+        case "$(readlink "/proc/$_p/cwd" 2>/dev/null)" in
+          "$AGENT_DIR"/*) kill -9 "$_p" 2>/dev/null || true ;;
+        esac
+      done
+    }
+    _reap "bun server.ts"
+    _reap "skills/instagram/channel"
     sleep 1
 
     # ── Telegram plugin preflight (race-proof) ────────────────────────────────
-    # Claude caches installed-plugin state ONCE at startup. If the plugin isn't registered
-    # yet when this session launches, the --channels Telegram bridge never loads and the bot
-    # stays silent until a restart. ENSURE it via Claude's own CLI here — idempotent and
-    # version-agnostic — BEFORE the patch + launch. A fast no-op once already registered.
-    _CB="$HOME/.bun/bin/claude"
+    # Claude reads installed-plugin state ONCE at startup and caches it for the whole session.
+    # If the plugin is registered only AFTER this session launches, Claude caches "plugin not
+    # installed", the --channels Telegram bridge never loads, and the bot is silent until a
+    # restart. ENSURE the plugin via Claude's own CLI here — idempotent and version-agnostic (no
+    # hardcoded version) — BEFORE the patch + launch below. Runs every loop iteration; a no-op
+    # (fast, offline) once the plugin is already registered.
+    _CB="${CLAUDE_BIN:-$HOME/.bun/bin/claude}"
     if ! HOME="$AGENT_DIR" "$_CB" plugin list 2>/dev/null | grep -q "telegram@claude-plugins-official"; then
       echo "[$(date)] [plugin-preflight] telegram plugin not registered — installing via CLI" >> "$AGENT_DIR/logs/prompt_watcher.log"
       HOME="$AGENT_DIR" "$_CB" plugin marketplace add anthropics/claude-plugins-official >> "$AGENT_DIR/logs/prompt_watcher.log" 2>&1 || true
@@ -95,6 +150,10 @@ if [ -n "$TMUX" ]; then
     # telegram poller (bun server.ts) and the bot stays silent. Idempotent.
     HOME="$AGENT_DIR" "$_CB" plugin enable telegram@claude-plugins-official >/dev/null 2>&1 || true
 
+    # Instagram DM channel is a LOCAL dev plugin (instagram-dm@local, from the agent's own
+    # .claude-plugin/marketplace.json). Mirror the telegram preflight when the IG skill is enabled,
+    # so `--dangerously-load-development-channels plugin:instagram-dm@local` resolves instead of
+    # erroring "plugin not installed". Idempotent; IG-only.
     if [ "${INSTAGRAM_ENABLED:-false}" = "true" ] && ! HOME="$AGENT_DIR" "$_CB" plugin list 2>/dev/null | grep -q "instagram-dm@local"; then
       echo "[$(date)] [plugin-preflight] installing instagram-dm@local channel" >> "$AGENT_DIR/logs/prompt_watcher.log"
       HOME="$AGENT_DIR" "$_CB" plugin marketplace add "$AGENT_DIR"        >> "$AGENT_DIR/logs/prompt_watcher.log" 2>&1 || true
@@ -102,10 +161,24 @@ if [ -n "$TMUX" ]; then
     fi
     [ "${INSTAGRAM_ENABLED:-false}" = "true" ] && HOME="$AGENT_DIR" "$_CB" plugin enable instagram-dm@local >/dev/null 2>&1 || true
 
+    # ── settings.json hooks self-heal (version/race-proof, idempotent) ────────
+    # WIRE the hooks (per-turn context, reply/brevity guards, …) + env(TZ) + permissions on EVERY
+    # launch: hook scripts on disk but UNWIRED in settings.json mean no per-turn memory / fresh-now
+    # injection. Merge, never clobber Claude-managed keys (theme, enabledPlugins, onboarding).
+    # No-op once wired.
+    HOME="$AGENT_DIR" python3 "$AGENT_DIR/hooks/heal_settings.py" "$AGENT_DIR" "{{AGENT_NAME}}" "${AGENT_TIMEZONE:-$_TZ_DEFAULT}" >> "$AGENT_DIR/logs/prompt_watcher.log" 2>&1 || true
+
     # HOME override isolates this agent's Claude state under $AGENT_DIR/.claude/
     # so access.json, messages.db, settings, and plugin cache are per-agent.
-    # ~/.bun/bin expands using the shell's original HOME (/home/claudebot), not $AGENT_DIR.
-    HOME="$AGENT_DIR" python3 "$AGENT_DIR/patches/telegram_plugin.py" 2>/dev/null || true
+    # ~/.bun/bin expands using the shell's original HOME, not $AGENT_DIR.
+    # CLAUDE.md @-imports the short skill index; a fresh box must have it before the first launch
+    # (mcp_watchdog keeps it in step with index_skills.yaml afterwards). Never blocks the launch.
+    python3 "$AGENT_DIR/scripts/skills_index_brief.py" "$AGENT_DIR" >/dev/null 2>&1 || true
+    if ! HOME="$AGENT_DIR" python3 "$AGENT_DIR/patches/telegram_plugin.py" >> "$AGENT_DIR/logs/telegram-patch.log" 2>&1; then
+      echo "[$(date)] Telegram plugin compatibility check failed; see logs/telegram-patch.log"
+      sleep 30
+      continue
+    fi
 
     # Inline prompt acceptor — background job that watches this session's pane.
     # Must use explicit -t "$SESSION" — without it, tmux commands from a background
@@ -127,7 +200,9 @@ if [ -n "$TMUX" ]; then
         if echo "$BOT" | grep -q "Yes, I accept"; then
           echo "[$(date)] auto-accepted bypass permissions" >> "$LOGF"
           tmux send-keys -t "$SESSION" Down; sleep 0.5
-          tmux send-keys -t "$SESSION" Enter; break
+          # No break: the development-channels dialog can come AFTER this one — the loop ends on
+          # the «bypass permissions on» footer below.
+          tmux send-keys -t "$SESSION" Enter; sleep 1
         fi
         if echo "$BOT" | grep -qE "match terminal|Dark mode|Light mode|choose a theme|To change this later"; then
           echo "[$(date)] auto-accepted theme picker" >> "$LOGF"
@@ -143,12 +218,14 @@ if [ -n "$TMUX" ]; then
           echo "[$(date)] auto-reconnecting failed MCP plugin" >> "$LOGF"
           tmux send-keys -t "$SESSION" "1" Enter; sleep 2
         fi
-        # "2 new MCP servers found ... Select any you wish to enable" (servers pre-checked) -> Enter confirms.
+        # "2 new MCP servers found … Select any you wish to enable" (servers pre-checked) — Enter confirms.
+        # Without it the session blocks here and the Telegram poller never starts.
         if echo "$BOT" | grep -qE "Select any you wish to enable|new MCP server"; then
           echo "[$(date)] auto-enabling new MCP servers (Enter)" >> "$LOGF"
           tmux send-keys -t "$SESSION" Enter; sleep 1
         fi
-        # "Loading development channels ... using this for local development" (option 1 pre-selected) -> Enter.
+        # "Loading development channels … 1. I am using this for local development" (option 1 pre-selected)
+        # — Enter accepts. Appears for agents launched with --dangerously-load-development-channels (instagram).
         if echo "$BOT" | grep -qE "Loading development channels|using this for local development"; then
           echo "[$(date)] auto-accepting development channels (Enter)" >> "$LOGF"
           tmux send-keys -t "$SESSION" Enter; sleep 1
@@ -157,25 +234,70 @@ if [ -n "$TMUX" ]; then
       done
     ) &
 
-    # (Plugin guard removed 2026-06-17 — incompatible with --channels: the Telegram bridge runs
-    # IN-PROCESS inside Claude (no separate process to pgrep), so the guard killed a healthy Claude
-    # every ~60s. With --channels, Claude-alive ⇒ channel-alive; the session watchdog covers crashes.)
+    # (A separate "plugin guard" process is deliberately absent — it is INCOMPATIBLE with
+    # --channels: the Telegram bridge runs IN-PROCESS inside Claude (no separate `bun server.ts`
+    # to pgrep), so such a guard would kill a healthy Claude in a loop. With --channels,
+    # Claude-alive ⇒ channel-alive; the session watchdog already restarts Claude if it dies. The
+    # race-proof plugin preflight above is what prevents the silent-bot bug.)
 
-    # Use --continue only when a prior session exists in this HOME-isolated dir.
+    # Use --continue only when a RESUMABLE session exists in this HOME-isolated dir.
     # On a fresh install there's nothing to continue — Claude exits with
     # "No conversation found" and loops forever if --continue is always passed.
+    #
+    # "A .jsonl is on disk" is not the same as "there is a conversation". A headless probe
+    # (`claude -p "reply with exactly PONG"`, a liveness check) leaves a transcript of nothing but
+    # {"type":"queue-operation"} lines; Claude refuses those, exits rc=1 in under a second, and the
+    # loop below would respawn it every 5s forever. Require a real user/assistant turn in at least
+    # one transcript, skip the sidechain/subagent transcripts one level deeper (-maxdepth 2), and
+    # ignore SDK transcripts (tagged "entrypoint":"sdk-cli"): `--continue` refuses those too.
     CONTINUE_FLAG=""
-    if find "$AGENT_DIR/.claude/projects" -name "*.jsonl" 2>/dev/null | grep -q .; then
+    if find "${CLAUDE_CONFIG_DIR:-$AGENT_DIR/.claude}/projects" -maxdepth 2 -name "*.jsonl" -print0 2>/dev/null \
+         | xargs -0 -r grep -lZE '"type":"(user|assistant)"' 2>/dev/null \
+         | xargs -0 -r grep -LF '"entrypoint":"sdk-cli"' 2>/dev/null | grep -q .; then
       CONTINUE_FLAG="--continue"
     fi
 
-    HOME="$AGENT_DIR" ~/.bun/bin/claude \
+    # Self-heal a corrupted .claude.json (truncated by a concurrent writer, a mid-write
+    # crash, or a Claude auto-update) BEFORE launching — otherwise Claude hangs on the
+    # unrecoverable "Configuration error: invalid JSON" modal in a restart loop. Restore
+    # the most recent VALID backup Claude keeps under .claude/backups/.
+    CJSON="$AGENT_DIR/.claude.json"
+    if [ -f "$CJSON" ] && ! python3 -c "import json,sys;json.load(open(sys.argv[1]))" "$CJSON" 2>/dev/null; then
+      GOOD=$(ls -t "$AGENT_DIR/.claude/backups/.claude.json.backup."* 2>/dev/null | while read -r _b; do
+               python3 -c "import json,sys;json.load(open(sys.argv[1]))" "$_b" 2>/dev/null && { echo "$_b"; break; }; done)
+      [ -n "$GOOD" ] && cp "$GOOD" "$CJSON" && echo "[$(date)] [self-heal] restored corrupted .claude.json from $GOOD"
+    fi
+
+    # Claude Code's own UI tools travel with EVERY API call and a Telegram agent never calls them:
+    # the Artifact schema alone is ~49K chars (~12K tokens); with SendFeedback, ScheduleWakeup,
+    # ReportFindings, ListAgents and Skill it is ~74K chars (~18K tokens) per call.
+    CLAUDE_UNUSED_TOOLS="Artifact,SendFeedback,ScheduleWakeup,ReportFindings,ListAgents,Skill"
+
+    # Nobody sits at this terminal — people reach the agent only in Telegram — so a tool that waits
+    # for an answer HERE waits forever (an AskUserQuestion «Ready to submit your answers?» dialog
+    # hangs the agent for hours). The tools are removed from the model's toolset, not just
+    # discouraged; mcp_watchdog cancels any other dialog.
+    # Kept in front of --dangerously-skip-permissions: the list is variadic and must be followed
+    # by an option, never by a positional argument it would swallow.
+    # CLAUDE_EXTRA_DISALLOWED_TOOLS (.env, optional, comma-separated) adds per-agent removals,
+    # e.g. WebSearch,WebFetch for an agent that must never read the web.
+    HOME="$AGENT_DIR" "${CLAUDE_BIN:-$HOME/.bun/bin/claude}" \
+      --disallowedTools "AskUserQuestion,EnterPlanMode,ExitPlanMode,Workflow,$CLAUDE_UNUSED_TOOLS${CLAUDE_EXTRA_DISALLOWED_TOOLS:+,$CLAUDE_EXTRA_DISALLOWED_TOOLS}" \
       --dangerously-skip-permissions \
       $CONTINUE_FLAG \
-      --channels plugin:telegram@claude-plugins-official \
+      $CHANNEL_FLAGS \
       $IG_FLAGS
+    _rc=$?
 
-    echo "[$(date)] claude exited — restarting in 5s..."
+    # Durable crash record — the pane's "claude exited" line is ephemeral (a session kill / respawn
+    # wipes it). Append the exit code + a snapshot of the last pane output so deaths stay diagnosable.
+    {
+      echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] claude exited rc=$_rc"
+      tmux capture-pane -t "$SESSION" -p 2>/dev/null | grep -vE '^[[:space:]]*$' | tail -15
+      echo "--------"
+    } >> "$AGENT_DIR/logs/claude_crashes.log" 2>/dev/null
+
+    echo "[$(date)] claude exited (rc=$_rc) — restarting in 5s..."
     sleep 5
   done
 else

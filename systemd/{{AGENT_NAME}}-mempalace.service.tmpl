@@ -1,0 +1,16 @@
+[Unit]
+Description={{AGENT_NAME}} MemPalace local memory server
+After=network.target
+
+[Service]
+Type=simple
+User={{AGENT_USER}}
+Group={{AGENT_USER}}
+WorkingDirectory=/opt/{{AGENT_NAME}}
+EnvironmentFile=/opt/{{AGENT_NAME}}/.env
+ExecStart=/opt/{{AGENT_NAME}}/.venv/bin/python3 /opt/{{AGENT_NAME}}/mempalace_server.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

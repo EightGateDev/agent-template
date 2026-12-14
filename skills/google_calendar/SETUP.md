@@ -1,124 +1,144 @@
-# Google (Calendar + Gmail + Docs + Sheets) — setup protocol
+# Google (Calendar + Gmail + Docs + Sheets + Drive + Tasks) — інструкція підключення
 
-OAuth клиент уже установлен на сервере. НЕ проси пользователя создавать
-OAuth client, скачивать JSON или что-то настраивать в Google Cloud Console.
-От пользователя нужны только ДВЕ вещи: email и redirect URL после авторизации.
+Спільна інструкція для всіх `google_*` скілів, `ga4`, `google_ads`, `gmail_purge`. Вона працює
+через `gog` CLI і **ВЛАСНИЙ OAuth-клієнт власника** в Google Cloud: нічого спільного чи чужого тут
+немає, токени живуть лише на сервері агента. gog встановлюється за кореневим `SETUP.md`, крок 7б.
 
-## Шаг 1 — Проверка (Discovery)
+Порядок: **A** (власник один раз створює OAuth-клієнт) → **B** (агент кладе JSON у gog) →
+**C** (авторизація акаунта) → **D** (перевірка).
 
-Запусти через bash_exec:
+## A. Власник створює OAuth-клієнт (один раз, ≈10 хв)
 
-```bash
-gog auth list 2>/dev/null || true
-```
+Агент показує власнику ці кроки простими словами, по одному за раз:
 
-Если показывает аккаунт с gmail и calendar:
-- Проверь: `gog calendar list --account <email>`
-- Если работает — скажи пользователю: "Google подключён, аккаунт <email>."
-- Если токен протух — переходи к Шагу 2.
-- Вызови `link_google_account` с email.
+1. Відкрий https://console.cloud.google.com → угорі **Select a project → New Project** → назва
+   довільна (напр. «My Agent») → **Create**.
+2. **APIs & Services → Library** — увімкни (кнопка **Enable**) потрібні API. Мінімум:
+   Gmail API, Google Calendar API, Google Drive API, Google Docs API, Google Sheets API,
+   Google Tasks API. Додатково, якщо потрібні відповідні скіли: Google Analytics Data API і
+   Google Analytics Admin API (`ga4`), Google Ads API (`google_ads`, див. його SETUP.md),
+   Google Forms API.
+3. **APIs & Services → OAuth consent screen** (в новому інтерфейсі — **Google Auth Platform →
+   Branding / Audience**):
+   - тип користувачів **External**, назва застосунку довільна, email підтримки — свій;
+   - **Audience → Test users → Add users** — додай свій Gmail (і кожен акаунт, який агент має
+     підключати);
+   - публікацію/верифікацію можна пропустити. У режимі **Testing** Google анулює refresh-токени
+     приблизно через **7 днів**, і підключення доведеться повторювати. Щоб токен жив довго —
+     **Audience → Publish app** (для особистого використання верифікація не обовʼязкова: Google
+     лише покаже екран «unverified app», де треба натиснути Advanced → Go to … (unsafe)).
+4. **APIs & Services → Credentials → Create credentials → OAuth client ID** → тип застосунку
+   **Desktop app** → **Create** → **Download JSON**.
+5. Файл власник пересилає агентові (особисто, не в публічний чат), або кладе на сервер сам:
+   `~/.config/agent-mvp/google-client.json`.
 
-Если аккаунтов нет — переходи к Шагу 2.
+🔴 Це секрет (`client_secret`). Агент не друкує його в чат, не кладе в git і не пише в пам'ять.
 
-## Шаг 2 — Спроси email
-
-Спроси у пользователя: "Какой Gmail подключаем?"
-
-Дождись ответа с email. Это ВСЕГДА собственный email клиента.
-
-## Шаг 3 — Авторизация (remote flow)
-
-### ⚠ ЖЕЛЕЗНЫЕ ПРАВИЛА ПОТОКА (иначе авторизация зацикливается)
-
-Эти правила нарушались и приводили к бесконечному циклу «последний раз» +
-ошибке `Missing code verifier`. Соблюдай строго:
-
-1. **URL генерирует ТОЛЬКО `gog ... --step 1`.** НИКОГДА не собирай ссылку
-   `https://accounts.google.com/o/oauth2/auth?...` руками. Саморобный URL не имеет
-   PKCE `code_verifier`, который gog сохранил у себя → `--step 2` обломается.
-2. **НИКОГДА не создавай и не редактируй файлы `oauth-manual-state-*.json` вручную.**
-   В них лежит секрет PKCE (`code_verifier`), создать его умеет только `gog --step 1`.
-   Подделка state-файла = гарантированный `Missing code verifier`.
-3. **Шаг 1 и Шаг 2 — один непрерывный поток с ОДИНАКОВЫМИ root-флагами**
-   (`--services gmail,calendar,docs,sheets,drive --redirect-host social.eightgate.ai`).
-4. **Пока ждёшь код от пользователя — НЕ запускай Шаг 1 повторно.** Каждый новый
-   Шаг 1 создаёт новый state и убивает `code_verifier` предыдущего. Если пользователь
-   долго не отвечает и надо начать заново — запусти Шаг 1 СНОВА и пришли НОВУЮ
-   ссылку (старая уже мертва), и заверши Шаг 2 сразу.
-5. **Один клиент, один redirect:** клиент `849429310357-...` +
-   `https://social.eightgate.ai/oauth2/callback`. НИКОГДА не смешивай со старым
-   клиентом `1063227834468-...` или `http://localhost` → это `redirect_uri_mismatch`.
-
-**3a** — Запусти авторизацию (gog сам сгенерирует URL и сохранит code_verifier).
-**ВСЕГДА добавляй `--force-consent`**: без него для аккаунта, который УЖЕ давал согласие этому
-приложению раньше, Google вернёт только access-токен БЕЗ refresh-токена → gog упадёт с
-`no refresh token received`, и подключение не сохранится. `--force-consent` (добавляет
-`prompt=consent`) гарантирует refresh-токен. Для первого входа он безвреден (экран согласия и так будет):
+## B. Агент реєструє клієнт у gog
 
 ```bash
-gog auth add <email> --services gmail,calendar,docs,sheets,drive --remote --step 1 --redirect-host social.eightgate.ai --force-consent
+mkdir -p ~/.config/agent-mvp && chmod 700 ~/.config/agent-mvp
+mv "<шлях до завантаженого JSON>" ~/.config/agent-mvp/google-client.json
+chmod 600 ~/.config/agent-mvp/google-client.json
+gog auth credentials ~/.config/agent-mvp/google-client.json
 ```
 
-Из вывода достань URL (начинается с `https://accounts.google.com/...`).
-Отправь его пользователю как кликабельную ссылку:
-
-"Открой ссылку, войди в Google и разреши доступ.
-После согласия откроется страница EIGHTGATE с кнопкой «Скопировать код».
-Нажми её и пришли мне скопированное сюда."
-
-**Жди пока пользователь пришлёт redirect URL. Ничего не запускай в это время.**
-
-**3b** — Обмен кода на токен. Пользователь пришлёт КОД (со страницы с кнопкой
-«Скопировать код»); иногда — полный URL. Передай это в gog через `--auth-url`
-(те же root-флаги, что и в Шаге 1):
+На сервері без графічного keyring gog просить пароль сховища токенів. Задай його один раз у `.env`
+агента й експортуй у середовище, де запускаєш gog:
 
 ```bash
-gog auth add <email> --services gmail,calendar,docs,sheets,drive --remote --step 2 --redirect-host social.eightgate.ai --auth-url "https://social.eightgate.ai/oauth2/callback?code=<КОД>"
-# если пользователь прислал ПОЛНЫЙ URL — передай его целиком: --auth-url "<url>"
+GOG_KEYRING_BACKEND=file
+GOG_KEYRING_PASSWORD=<довільний-довгий-пароль>
 ```
 
-⚠ Код — непрозрачный одноразовый authorization code. Его НЕЛЬЗЯ декодировать
-(base64 / JWT / парсинг ссылки) — так токенов не получить. Обмен на токены делает
-ТОЛЬКО `gog ... --step 2` (он POST-ит код + client_secret на сервер Google).
-НИКОГДА не пиши свой скрипт для разбора/декодирования кода или ссылки.
+Без цього будь-яка команда gog падає з `no TTY available for keyring`.
 
-Проверь:
+## C. Авторизація акаунта (remote-режим для сервера без браузера)
+
+Спитай власника, який Gmail підключаємо — це завжди його власний акаунт, який додано в Test users
+(крок A.3).
+
+### Правила потоку (інакше авторизація зациклюється з `Missing code verifier`)
+
+1. **Посилання створює ТІЛЬКИ `gog auth add … --step 1`.** Ніколи не збирай
+   `https://accounts.google.com/o/oauth2/auth?...` вручну: у ньому не буде PKCE `code_verifier`,
+   який gog зберіг у себе, і крок 2 впаде.
+2. **Ніколи не створюй і не редагуй вручну файли `oauth-manual-state-*.json`.**
+3. **Крок 1 і крок 2 — один потік з ОДНАКОВИМИ прапорцями** (`--services …`, `--force-consent`,
+   `--remote`). Будь-яка різниця → `manual auth state mismatch`.
+4. **Поки чекаєш на відповідь власника — не запускай крок 1 повторно:** кожен новий крок 1 стирає
+   state попереднього. Але посилання живе лише кілька хвилин: якщо власник відкрив його пізніше за
+   ~5 хв — запусти крок 1 ЗНОВУ, пришли НОВЕ посилання й заверши крок 2 одразу. Стару ніколи не пересилай.
+5. **Завжди `--force-consent`**: без нього для акаунта, що вже давав згоду цьому застосунку, Google
+   поверне access-токен без refresh-токена, і gog скаже `no refresh token received`.
+
+### C1. Крок 1 — отримати посилання
+
+```bash
+gog auth add <email> --services gmail,calendar,docs,sheets,drive,tasks,forms --remote --step 1 --force-consent
+```
+
+Для аналітики додай `analytics` у `--services`; для `google_ads` — як у його SETUP.md. Не проси
+зайвих сервісів: чим менше прав, тим краще.
+
+З виводу візьми URL, що починається з `https://accounts.google.com/…`, і надішли його власникові
+(у Telegram — кнопкою `inline_keyboard`, щоб посилання не обрізалось; ~900 символів у тексті
+повідомлення Telegram нерідко ламає). Поясни простими словами:
+
+> Відкрий посилання, увійди в Google і дозволь доступ. Після цього браузер покаже сторінку з
+> помилкою «не вдається підключитися» — це нормально. Скопіюй **повну адресу** з рядка браузера
+> (вона починається з `http://127.0.0.1:…/oauth2/callback?state=…&code=…`) і пришли її мені.
+
+### C2. Крок 2 — обмін на токени
+
+Власник присилає повний URL. Передай його в gog з ТИМИ САМИМИ прапорцями, що й у кроці 1:
+
+```bash
+gog auth add <email> --services gmail,calendar,docs,sheets,drive,tasks,forms --remote --step 2 --force-consent --auth-url "<повний URL від власника>"
+```
+
+Адреса містить одноразовий код: його не можна розібрати чи декодувати вручну (base64/JWT) —
+обмін робить лише gog (`--step 2`). Не пиши власних скриптів для розбору.
+
+Якщо URL прийшов без `state=` (власник скопіював тільки `code`) — додай його з посилання кроку 1:
+`--auth-url "http://127.0.0.1:<порт>/oauth2/callback?state=<STATE із кроку 1>&code=<КОД>"`.
+
+## D. Перевірка
 
 ```bash
 gog auth list
+gog calendar list --account <email> --no-input
 ```
 
-**3c** — Привязка аккаунта:
+Якщо бачиш акаунт із потрібними сервісами й календар відповідає — скажи власникові «Google
+підключено». Додати сервіс пізніше — повторити C1/C2 зі списком `--services` повністю
+(старі + новий).
 
-Вызови `link_google_account` с email пользователя.
-Скажи: "Google подключён."
+## Помилки
 
-## Ошибки
+- **`Missing code verifier`** — PKCE-стан кроку 1 втрачено (крок 1 запускали двічі, сесія
+  перезапустилась, state-файл підроблено). Почни з C1 заново, нове посилання, крок 2 одразу.
+- **`no refresh token received; try again with --force-consent`** — повтори C1 з `--force-consent`.
+- **`manual auth state mismatch`** — прапорці кроку 2 відрізняються від кроку 1 (частіше за все
+  забули `--force-consent` або інший `--services`). Повтори крок 2 з тими ж прапорцями; нове
+  посилання потрібне, лише якщо код старший за ~5 хв.
+- **`missing state in redirect URL`** — у `--auth-url` немає `state`: передай повний URL.
+- **`redirect_uri_mismatch`** — клієнт створено не як **Desktop app**. Створи новий Desktop-клієнт
+  (A.4) і повтори B.
+- **`access_denied` / «app has not completed verification» / акаунта немає в списку** — додай
+  акаунт у Test users (A.3).
+- **`invalid_grant` / `Token has been expired or revoked`** — refresh-токен відкликано або сплив
+  (режим Testing ≈ 7 днів, зміна пароля, доступ прибрано в налаштуваннях акаунта). Авторизація
+  заново за розділом C; для довгого життя токена опублікуй застосунок (A.3).
+- **`accessNotConfigured` / `SERVICE_DISABLED` / `API has not been used in project`** — у
+  Google Cloud не ввімкнено відповідний API (A.2): ввімкни його й повтори команду.
+- **`invalid_client`** — JSON клієнта пошкоджений або це не Desktop-клієнт: B заново.
+- **`no TTY available for keyring`** — не задано `GOG_KEYRING_PASSWORD` / `GOG_KEYRING_BACKEND=file`.
 
-- **"Missing code verifier"** — самая частая. PKCE-стан от Шага 1 потерян (сессия
-  рестартнула между шагами, ИЛИ Шаг 1 запускали повторно и перетёрли state, ИЛИ
-  state-файл подделан вручную). Лечение: начни с Шага 3a ЗАНОВО, пришли НОВУЮ
-  ссылку, заверши Шаг 2 сразу. НЕ чини state-файл руками.
-- **"no refresh token received; try again with --force-consent"** — аккаунт уже давал согласие
-  приложению раньше, поэтому Google не вернул refresh-токен. РЕШЕНИЕ: повтори Шаг 3a с
-  `--force-consent` и пришли пользователю НОВУЮ ссылку. (По умолчанию всегда используй
-  `--force-consent` — тогда этой ошибки не будет вообще.)
-- "invalid state" / "code already used" — код одноразовый, начни с Шага 3a заново
-- "invalid_grant: Token has been expired or revoked" — рефреш-токен протух
-  (приложение в Testing → токены живут ~7 дней). Переавторизация по Шагу 3.
-- "invalid_client" — проблема с OAuth клиентом на сервере, сообщи администратору
-- "no TTY available for keyring" — нужен GOG_KEYRING_PASSWORD в окружении
+## Правила
 
-## Важные правила
-
-- НИКОГДА не проси пользователя создавать OAuth client в Google Cloud
-- НИКОГДА не проси пользователя скачивать или присылать JSON файл
-- НИКОГДА не упоминай gog, OAuth, tokens, JSON, credentials в сообщениях
-- НИКОГДА не декодируй/парси код или ссылку вручную (base64/JWT/python). Обмен
-  делает только `gog ... --step 2 --auth-url` — код непрозрачный, его не раскодировать
-- НИКОГДА не собирай ссылку авторизации руками и не редактируй state-файлы — см. выше
-- Говори простым языком: "открой ссылку", "пришли URL", "Google подключён"
-
-- АККАУНТ ДЛЯ ПОДКЛЮЧЕНИЯ — ВСЕГДА собственный email КЛИЕНТА (спроси его). НИКОГДА не используй
-  и не называй служебный/системный адрес агента (eightgatecopr@gmail.com) — это внутренний
-  Claude-аккаунт платформы, НЕ для клиента и НЕ для входа в Google.
+- Агент не друкує і не логує `client_secret`, refresh-токени та вміст `google-client.json`.
+- Не коміть `google-client.json` і `~/.config/gogcli/` у git.
+- Повідомлення власнику — простою мовою: «відкрий посилання», «пришли адресу»,
+  «Google підключено». Без «gog», «OAuth», «токен».
+- Підключати можна лише власний акаунт власника — чужі акаунти без його явної згоди не додавай.

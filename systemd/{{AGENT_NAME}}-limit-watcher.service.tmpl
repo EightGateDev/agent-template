@@ -1,0 +1,11 @@
+[Unit]
+Description={{AGENT_NAME}} usage-limit modal watcher — auto Stop-and-wait so the agent auto-resumes
+
+[Service]
+Type=oneshot
+User={{AGENT_USER}}
+Group={{AGENT_USER}}
+WorkingDirectory=/opt/{{AGENT_NAME}}
+Environment=AGENT_DIR=/opt/{{AGENT_NAME}}
+EnvironmentFile=/opt/{{AGENT_NAME}}/.env
+ExecStart=/usr/bin/python3 /opt/{{AGENT_NAME}}/scripts/limit_watcher.py
