@@ -24,6 +24,8 @@ fi
 # ── Step 2: Start agent session ─────────────────────────────────────────────
 echo ""
 echo "  → Starting agent session..."
+# Seed ~/.claude.json (onboarding done, folder trusted) — no first-run dialogs for anyone to click.
+python3 "$AGENT_DIR/scripts/seed_claude_json.py" "$AGENT_DIR" || true
 bash "$AGENT_DIR/start.sh"
 
 # Auto-accept the two interactive prompts Claude shows on first run:
@@ -72,26 +74,10 @@ echo "=========================================="
 echo ""
 
 if [[ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]]; then
-  echo "  Telegram plugin pre-configured — agent is ready."
-  echo "  Attach to verify: tmux attach -t $SESSION"
+  echo "  Telegram plugin pre-configured — agent is ready. Write to the bot in Telegram."
+  echo "  (Just to look at the session: tmux attach -t $SESSION — nothing to confirm there.)"
 else
-  echo "  Next: pair Telegram bot"
-  echo ""
-  echo "  1. Attach to Claude Code session:"
-  echo "       tmux attach -t $SESSION"
-  echo ""
-  echo "  2. Inside Claude Code, run:"
-  echo "       /plugin marketplace add anthropics/claude-plugins-official"
-  echo "       /plugin install telegram@claude-plugins-official"
-  echo "       /telegram:configure \$TELEGRAM_BOT_TOKEN"
-  echo "       /reload-plugins"
-  echo ""
-  echo "  3. Send ANY message to your Telegram bot → get pairing code"
-  echo ""
-  echo "  4. In Claude Code:"
-  echo "       /telegram:access pair <code>"
-  echo "       /telegram:access policy allowlist"
-  echo ""
-  echo "  5. Detach: Ctrl+B then D"
+  echo "  CLAUDE_CODE_OAUTH_TOKEN is not set in $AGENT_DIR/.env."
+  echo "  Run \`claude setup-token\`, put the token into .env and run: bash $AGENT_DIR/start.sh"
 fi
 echo ""

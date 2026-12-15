@@ -102,7 +102,8 @@ if [ -n "$TMUX" ]; then
 
   # Ensure Claude auth credentials exist in agent's HOME-isolated dir
   mkdir -p "$AGENT_DIR/.claude"
-  [[ ! -f "$AGENT_DIR/.claude/.credentials.json" ]] && \
+  # Skipped when CLAUDE_CODE_OAUTH_TOKEN is set — the token alone authenticates Claude.
+  [[ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" && ! -f "$AGENT_DIR/.claude/.credentials.json" ]] && \
     cp /home/claudebot/.claude/.credentials.json "$AGENT_DIR/.claude/.credentials.json" 2>/dev/null && \
     chmod 600 "$AGENT_DIR/.claude/.credentials.json" || true
 
@@ -183,14 +184,14 @@ if [ -n "$TMUX" ]; then
     # Inline prompt acceptor — background job that watches this session's pane.
     # Must use explicit -t "$SESSION" — without it, tmux commands from a background
     # subshell (no attached client) target nothing and return empty.
-    # Runs up to 90 s (30 × 3 s) — fresh installs can take 60+ s to show the dialog.
+    # Runs up to 180 s (60 × 3 s) — fresh installs can take 60+ s to show the dialog.
     # Searches full pane (no tail/head) — dialog renders at TOP of terminal, not bottom.
     # Unique text per dialog avoids false matches:
     #   Trust dialog:  "Yes, I trust this folder" → Enter (select option 1)
     #   Bypass dialog: "Yes, I accept"            → Down+Enter (select option 2)
     (
       LOGF="$AGENT_DIR/logs/prompt_watcher.log"
-      for _i in $(seq 1 30); do
+      for _i in $(seq 1 60); do
         sleep 3
         BOT=$(tmux capture-pane -t "$SESSION" -p 2>/dev/null || echo "")  # full pane — dialog can be at top or bottom
         if echo "$BOT" | grep -q "trust this folder"; then
@@ -204,7 +205,7 @@ if [ -n "$TMUX" ]; then
           # the «bypass permissions on» footer below.
           tmux send-keys -t "$SESSION" Enter; sleep 1
         fi
-        if echo "$BOT" | grep -qE "match terminal|Dark mode|Light mode|choose a theme|To change this later"; then
+        if echo "$BOT" | grep -qE "match terminal|looks best with your terminal|Dark mode|Light mode|choose a theme|To change this later"; then
           echo "[$(date)] auto-accepted theme picker" >> "$LOGF"
           tmux send-keys -t "$SESSION" Enter; sleep 1
         fi
@@ -229,6 +230,11 @@ if [ -n "$TMUX" ]; then
         if echo "$BOT" | grep -qE "Loading development channels|using this for local development"; then
           echo "[$(date)] auto-accepting development channels (Enter)" >> "$LOGF"
           tmux send-keys -t "$SESSION" Enter; sleep 1
+        fi
+        # "Mouse support" tip modal — option 2 (no) + Enter.
+        if echo "$BOT" | grep -q "Mouse support"; then
+          echo "[$(date)] auto-dismissing mouse-support modal" >> "$LOGF"
+          tmux send-keys -t "$SESSION" "2" Enter; sleep 1
         fi
         if echo "$BOT" | grep -q "bypass permissions on"; then break; fi
       done
@@ -267,6 +273,10 @@ if [ -n "$TMUX" ]; then
                python3 -c "import json,sys;json.load(open(sys.argv[1]))" "$_b" 2>/dev/null && { echo "$_b"; break; }; done)
       [ -n "$GOOD" ] && cp "$GOOD" "$CJSON" && echo "[$(date)] [self-heal] restored corrupted .claude.json from $GOOD"
     fi
+
+    # Seed ~/.claude.json (onboarding done, this folder trusted) so Claude never opens the
+    # welcome / theme / «trust this folder» dialogs. Idempotent merge; runs on every launch.
+    python3 "$AGENT_DIR/scripts/seed_claude_json.py" "$AGENT_DIR" >> "$AGENT_DIR/logs/prompt_watcher.log" 2>&1 || true
 
     # Claude Code's own UI tools travel with EVERY API call and a Telegram agent never calls them:
     # the Artifact schema alone is ~49K chars (~12K tokens); with SendFeedback, ScheduleWakeup,

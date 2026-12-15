@@ -334,18 +334,10 @@ agent_dir = "AGENT_DIR"  # замінити на реальний шлях
 claude_dir = f"{agent_dir}/.claude"
 os.makedirs(claude_dir, exist_ok=True)
 
-claude_json = {
-    "hasCompletedOnboarding": True,
-    "projects": {
-        agent_dir: {
-            "allowedTools": [],
-            "hasTrustDialogAccepted": True,
-            "projectOnboardingSeenCount": 1,
-        }
-    }
-}
-with open(f"{agent_dir}/.claude.json", "w") as f:
-    json.dump(claude_json, f, indent=2)
+# Засів ~/.claude.json: онбординг пройдено, тека агента довірена — жодних діалогів першого запуску.
+# start.sh викликає цей самий скрипт на кожному старті (ідемпотентно), тож це лише страховка.
+import subprocess
+subprocess.run(["python3", f"{agent_dir}/scripts/seed_claude_json.py", agent_dir], check=True)
 
 creds = {
     "claudeAiOauth": {
@@ -495,13 +487,36 @@ Claude, стартує сесію, приймає перші модальні в
 **VPS (з systemd):** `sudo -u claudebot bash /opt/AGENT_NAME/init.sh` (перший запуск; далі агента піднімає watchdog)
 **VPS (без systemd) / локально:** `bash AGENT_DIR/start.sh`
 
-Зачекай 15 секунд, перевір tmux:
+Зачекай 15 секунд і перевір, що сесія є:
 ```bash
 tmux ls
 ```
 
-Якщо у вікні tmux стоїть діалог (довіра до теки, «Yes, I accept») — `init.sh` і `start.sh` приймають
-його самі; якщо ні — `tmux attach -t AGENT_NAME` і підтверди вручну.
+**Це робиш ти (Claude Code), не людина.** Діалоги першого запуску закриті заздалегідь (засів
+`.claude.json` + `skipDangerousModePermissionPrompt` у settings.json) і ще раз підстраховані watcher'ом
+у `start.sh`. Усе одно сам перевір панель і, якщо щось висить, сам натисни клавіші:
+
+```bash
+tmux capture-pane -t AGENT_NAME -p | grep -v '^\s*$' | tail -30
+```
+
+| Що на панелі | Що натиснути |
+|---|---|
+| `trust this folder` | `tmux send-keys -t AGENT_NAME Enter` |
+| `Yes, I accept` (bypass permissions) | `tmux send-keys -t AGENT_NAME Down` потім `Enter` |
+| `looks best with your terminal` / `Dark mode` / `choose a theme` | `Enter` |
+| `Select any you wish to enable` / `new MCP server` | `Enter` |
+| `Use this and all future MCP servers` | `1` потім `Enter` |
+| `using this for local development` / `Loading development channels` | `Enter` |
+| `Mouse support` | `2` потім `Enter` |
+| `Resume from summary` / `Resuming the full session` | `Down`, `Down`, `Enter` |
+| `Reconnect` / `✘ failed` у списку MCP | `1` потім `Enter` |
+| `Select login method` / `Not logged in` | токен не підхопився: перевір `CLAUDE_CODE_OAUTH_TOKEN` у `.env`, перезапусти `start.sh` |
+
+Повторюй «знімок панелі → клавіші», доки не з'явиться готовий промпт Claude Code: порожнє поле `❯` і
+знизу `bypass permissions on`. Ліміт — 3 хвилини; якщо за цей час готового промпту нема, покажи
+користувачеві останні 30 рядків панелі й `AGENT_DIR/logs/prompt_watcher.log`. Людину просити зайти
+в tmux не треба.
 
 ### Крок 11 — Верифікація
 
@@ -513,7 +528,7 @@ cat AGENT_DIR/.claude/channels/telegram/access.json | grep -E 'dmPolicy|allowFro
 Якщо Claude запустився — повідом користувача:
 > ✅ Агент **AGENT_NAME** запущено.
 > Напиши будь-яке повідомлення боту в Telegram — він має відповісти протягом 30 секунд.
-> Підключитись до сесії: `tmux attach -t AGENT_NAME`
+> (Довідково, якщо схочеш подивитись на сесію: `tmux attach -t AGENT_NAME`, вийти — `Ctrl+B`, `D`. Нічого підтверджувати там не треба.)
 
 ### Крок 12 — Тести (необов'язково, але корисно)
 
