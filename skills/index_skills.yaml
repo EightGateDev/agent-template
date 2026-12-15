@@ -382,6 +382,21 @@ requires_api_key:
       \ → gemini-3-pro-image → gemini-2.5-flash-image (pin: NANOBANANA_MODEL)\n  openai → gpt-image-2\
       \ (pin: OPENAI_IMAGE_MODEL); refs go to /v1/images/edits\nThe Imagen family is RETIRED (3.0 since\
       \ 2025-11-10, every 4.0 on 2026-08-17) — never put it back.\n"
+  codex_image:
+    run: python skills/codex_image/handler.py "<prompt>" [chat_id] [--ref FILE ...] [--size WxH] [--new-series]
+    desc: Generate or edit a STATIC image through the Codex CLI on the user's own ChatGPT subscription (no API
+      key, no proxy); the alternative to nanobanana when `codex` is installed and logged in; sends to Telegram
+      if chat_id given; keeps a per-chat series (revisions reuse the last result)
+    requires_setup: npm i -g @openai/codex && codex login (ChatGPT subscription)
+    key_operations:
+    - 'handler.py "prompt" CHAT --new-series      # new image from text'
+    - 'handler.py "change" CHAT --ref /abs/photo.jpg   # edit the user''s photo (up to 16 --ref)'
+    - 'handler.py "another change" CHAT          # revise the previous result of this chat (6 h series)'
+    notes: 'Read skills/codex_image/SKILL.md before the first call. Tell the user the picture was sent only after
+      IMAGE_DELIVERY_CONFIRMED. IMAGE_GENERATION_FAILED = nothing delivered. Choose ONE image skill: nanobanana
+      (GEMINI_API_KEY/OPENAI_API_KEY) or codex_image (codex login); do not mix them in one series.
+
+'
   youtube:
     run: python skills/youtube/handler.py <search|metadata|transcript|analyze> [args]
     desc: Search YouTube videos and analyze content via transcript (YouTube Data API v3 + Supadata.ai)

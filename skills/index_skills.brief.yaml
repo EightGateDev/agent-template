@@ -149,6 +149,12 @@ requires_api_key:
       sent; sends to Telegram if chat_id given
     run: python skills/nanobanana/handler.py "<prompt>" [chat_id] [--ref FILE ...] [--size WxH]
     requires_env: GEMINI_API_KEY or OPENAI_API_KEY
+  codex_image:
+    desc: Generate or edit a STATIC image through the Codex CLI on the user's own ChatGPT subscription (no API key,
+      no proxy); the alternative to nanobanana when `codex` is installed and logged in; sends to Telegram if chat_id
+      given; keeps a per-chat series (revisions reuse the last result)
+    run: python skills/codex_image/handler.py "<prompt>" [chat_id] [--ref FILE ...] [--size WxH] [--new-series]
+    requires_setup: npm i -g @openai/codex && codex login (ChatGPT subscription)
   youtube:
     desc: Search YouTube videos and analyze content via transcript (YouTube Data API v3 + Supadata.ai)
     run: python skills/youtube/handler.py <search|metadata|transcript|analyze> [args]

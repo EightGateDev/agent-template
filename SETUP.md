@@ -250,7 +250,7 @@ done
 
 # Прибери суфікс .tmpl (файли systemd/*.tmpl НЕ перейменовуй тут — вони ставляться у Кроці 9б)
 for f in start.sh.tmpl init.sh.tmpl .claude/CLAUDE.md.tmpl .claude/settings.json.tmpl \
-          persona/SOUL.md.tmpl persona/MEMORY.md.tmpl; do
+          persona/SOUL.md.tmpl persona/MEMORY.md.tmpl skills/custom/INDEX.md.tmpl; do
   [ -f "$f" ] && mv "$f" "${f%.tmpl}"
 done
 chmod +x start.sh init.sh
@@ -439,6 +439,9 @@ Claude, стартує сесію, приймає перші модальні в
   `.claude-plugin/marketplace.json` і плагін `instagram-dm@local` (потрібен `bun`). Потрібні власний
   Meta-застосунок і ендпоінт подій `INSTAGRAM_EVENTS_URL` — див. `skills/instagram/channel/README.md`.
   Без ендпоінта працюють лише інструменти й Facebook-полінг.
+- **Картинки через підписку ChatGPT (`codex_image`, необов'язково):** `npm i -g @openai/codex`, потім
+  `codex login` від користувача агента (на VPS без браузера — `codex login --device-auth`). Ключ не потрібен.
+  Без цього картинки малює `nanobanana` (потрібен `GEMINI_API_KEY` або `OPENAI_API_KEY`). Обирай одне.
 - **Паролі (Bitwarden):** `npm i -g @bitwarden/cli`, ключі `BW_*`.
 - **Браузер агента:** `npm i -g agent-browser` (скіл `agent_browser`; Chromium ~400 МБ у HOME агента).
 - **Схеми-анімації (`stick_scene`):** `bash skills/stick_scene/install_runtime.sh`.
@@ -462,6 +465,7 @@ Claude, стартує сесію, приймає перші модальні в
 | `tg_voice_output`, `reel`, `podcast` | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` |
 | `phone_call` | `VAPI_API_KEY` та номер Vapi |
 | `nanobanana` | `GEMINI_API_KEY` |
+| `codex_image` | підписка ChatGPT: `codex login` (без ключа; альтернатива `nanobanana`) |
 | `deep_web_search` | `PERPLEXITY_API_KEY` |
 | `tg_big_file` | `TELETHON_API_ID`, `TELETHON_API_HASH` (my.telegram.org) + сесія користувача |
 | `notion`, `miro`, `ticktick`, `linkedin`, `bitrix_tasks`, `fathom`, `zoom` | власні токени сервісів |
